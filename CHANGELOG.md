@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.12.1](https://github.com/wn0x00/xbot-cli/compare/v0.12.0...v0.12.1) (2026-12-01)
+
+v0.12.1 — 开发与维护共用 Flow 转 Code 调用对照
+
+- 新增 416 项可视化指令、42 组索引对应的 xbot / Python 调用参考，保留调用差异、对象上下文和公开接口签名附录。
+- 开发与维护 Skill 共用同一份参考，按原指令 name、function 或中文标题检索，并核对参数、In/Out、返回对象及异常行为。
+- 完整对照表通过 `include_str!` 内置到 CLI，随 `install --skills` 离线安装；原 docs 路径保留入口，不依赖本机归档目录。
+
 ## [0.12.0](https://github.com/wn0x00/xbot-cli/compare/v0.11.5...v0.12.0) (2026-11-26)
 
 v0.12.0 — CLI、指令开发与指令维护三份 Skill

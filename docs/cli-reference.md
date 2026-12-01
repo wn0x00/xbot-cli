@@ -35,6 +35,8 @@ xbot-cli install --skills --global --json  # 用户 ~/.agents/skills
 
 CLI 文档、开发和维护三份 Skill 同级安装，跨目录引用随包提供。`guide cli-doc/activity-dev/activity-fix/activity-metadata` 提供新入口；原 `guide development-standards/maintenance/run-existing/mcp/python-packages/automation-routing/web-module/win-design/win-repair/locator-repair/locator-usage/collection-repair/oapi` 等主题保留为对应新资料的入口，可能返回合并参考，按章节查阅。企业 API 仅在任务明确选择时使用。
 
+开发与维护 Skill 共用 [Flow 指令与 Python 调用对照](../skills/xbot-activity-dev/references/xbot-visual-to-xbot.md)，含 416 项可视化指令、42 组索引、调用差异和公开接口签名。安装后位于 `xbot-activity-dev/references/xbot-visual-to-xbot.md`，按原指令 `name` / function 检索；完整正文随程序内置，离线可读。
+
 `locator-repair.cjs`、`locator-usage.cjs` 和 Python UIA helper 属于安装后的 Skill 脚本，不是 `xbot-cli repair` 子命令。普通 DOM XPath、影刀分段 Selector 和 UIA 资产不能互换；当前用法与能力边界见 [Web 模块](../skills/xbot-activity-fix/references/web-repair.md)和 [Windows 模块](../skills/xbot-activity-fix/references/windows-repair.md)。
 
 ## 当前客户端信息

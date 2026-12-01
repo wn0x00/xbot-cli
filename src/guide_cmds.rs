@@ -349,6 +349,10 @@ fn activity_dev_files(root: &Path) -> Vec<(PathBuf, &'static str)> {
             include_str!("../skills/xbot-activity-dev/references/metadata.md"),
         ),
         (
+            root.join("references/xbot-visual-to-xbot.md"),
+            include_str!("../skills/xbot-activity-dev/references/xbot-visual-to-xbot.md"),
+        ),
+        (
             root.join("scripts/check_metadata.py"),
             include_str!("../skills/xbot-activity-dev/scripts/check_metadata.py"),
         ),

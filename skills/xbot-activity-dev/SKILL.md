@@ -60,6 +60,8 @@ description: 新建影刀指令、指令集或扩展业务能力时使用，安�
 <a id="codeflow"></a>
 ## CodeFlow、业务实现与测试
 
+将可视化 Flow 转为 Code，或开发时查询原指令对应的 xbot / Python 写法，按需读取 [Flow 指令与 Python 调用对照](references/xbot-visual-to-xbot.md)。按原指令 `name` 或 `xbot_visual.*` function 检索，结合条目差异和附录签名核对对象来源、参数、In/Out 与异常行为；具体查阅方法见该参考开头，不预先加载全表。
+
 入口读取 In、调用业务函数、将已声明 Out 写回**原 args**。完整最小示例放在 [入口模板](assets/activity-entry.py)，内含 `normalize_text` 与 main，无外部业务模块依赖；[测试模板](assets/activity-test.py) 调用该同一实现，断言输入消费、Out、调用方字段保留、空值及非法输入，不只打印或返回结果。
 
 在本 skill 目录可直接离线运行，不连接影刀或执行业务写动作：
