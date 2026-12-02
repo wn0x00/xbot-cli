@@ -156,3 +156,14 @@ test('missing usage receipt fails before any CLI call', () => {
   { code: 'USAGE_ANALYSIS_REQUIRED' });
   assert.equal(calls, 0);
 });
+
+test('AST adapter distinguishes timeout from missing Python runtime', () => {
+  assert.throws(
+    () => usage.observations({ kind: 'codeflow', text: single }, locator, null, 'xbot-nonexistent-python-binary'),
+    { code: 'USAGE_AST_UNAVAILABLE' },
+  );
+  assert.throws(
+    () => usage.observations({ kind: 'codeflow', text: single }, locator, null, python, 1),
+    { code: 'USAGE_AST_TIMEOUT' },
+  );
+});
