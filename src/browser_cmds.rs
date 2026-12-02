@@ -1,17 +1,24 @@
-//! Public ShadowBot DLL inventory and startup of an explicitly selected browser.
+//! Native Windows Registry & ShadowBot config browser discovery and detached startup.
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::app_cmds::CmdOut;
-use crate::core::{self, BackendError, Res};
+use crate::core::{BackendError, Res};
 
-const HELPER: &[u8] = include_bytes!("browser_assets/BrowserQuery.dll");
-const CONFIG: &[u8] = include_bytes!("browser_assets/BrowserQuery.runtimeconfig.json");
+const CHROME_PIPE: &str = "9F5EDA99-AA91-4278-A19C-3F0227CD119B";
+const EDGE_PIPE: &str = "678D1584-66CD-4D54-BFE1-B8D4200147B4";
+const BRO360_PIPE: &str = "4EC5A230-F34A-4A85-8EAF-C01403F17483";
+const CEF_PIPE: &str = "b99c93f4-6881-4d74-af43-2f3463fe1cc5";
+
+const EXTENSION_IDS: &[&str] = &[
+    "hofgfmmdolnmimplihglefekekfcfijf", // ShadowBot V3
+    "nhkjnlcggomjhckdeamipedlomphkepc", // ShadowBot V2
+    "oflkfeeefiiekppkjkjjphdpbfkphoea", // ShadowBot Store / Legacy
+];
+const BRIDGE_HOST_NAMES: &[&str] = &["shadowbot.chrome.bridge", "shadowbot.chrome.bridge_v2"];
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,7 +49,7 @@ impl BrowserTarget {
             .ok_or_else(|| {
                 BackendError::new(
                     "WEB_BROWSER_EXECUTABLE_MISSING",
-                    format!("无法启动 {}：DLL 未返回有效的浏览器程序路径", self.id),
+                    format!("无法启动 {}：未发现有效的浏览器程序路径", self.id),
                 )
                 .with_data(json!({"browser":self.id,"exePath":self.exe_path,"applied":false}))
                 .with_hint("检查浏览器安装和 web browser list --all；不会启动其他浏览器")
@@ -187,92 +194,472 @@ fn executable_is_running(executable: &Path) -> Res<bool> {
     Ok(running)
 }
 
-struct HelperFiles(PathBuf);
+// ---------- Native Windows Registry Helpers ----------
 
-impl Drop for HelperFiles {
-    fn drop(&mut self) {
-        for name in ["BrowserQuery.dll", "BrowserQuery.runtimeconfig.json"] {
-            let _ = fs::remove_file(self.0.join(name));
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+
+fn reg_read_string(
+    hive: windows::Win32::System::Registry::HKEY,
+    subkey: &str,
+    value_name: &str,
+) -> Option<String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{RegGetValueW, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ};
+
+    let key_w = wide(subkey);
+    let val_w = wide(value_name);
+    let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ;
+    let mut length = 0u32;
+    unsafe {
+        RegGetValueW(
+            hive,
+            PCWSTR(key_w.as_ptr()),
+            PCWSTR(val_w.as_ptr()),
+            flags,
+            None,
+            None,
+            Some(&mut length),
+        )
+        .ok()
+        .ok()?;
+        if length == 0 || length > 65_536 {
+            return None;
         }
-        let _ = fs::remove_dir(&self.0);
+        let mut buf = vec![0u16; (length as usize).div_ceil(2)];
+        RegGetValueW(
+            hive,
+            PCWSTR(key_w.as_ptr()),
+            PCWSTR(val_w.as_ptr()),
+            flags,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut length),
+        )
+        .ok()
+        .ok()?;
+        let text = String::from_utf16_lossy(&buf)
+            .trim_end_matches('\0')
+            .trim()
+            .to_owned();
+        (!text.is_empty()).then_some(text)
     }
 }
 
-pub fn inventory() -> Res<Vec<BrowserInfo>> {
-    let backend = crate::installation::shell();
-    let directory = PathBuf::from(&backend.path)
-        .parent()
-        .ok_or_else(|| BackendError::new("BROWSER_DLL_MISSING", "无法定位影刀安装目录"))?
-        .to_owned();
-    for name in [
-        "ShadowBot.Common.dll",
-        "ShadowBot.Runtime.dll",
-        "ShadowBot.UIAutomation.dll",
-    ] {
-        if !directory.join(name).is_file() {
-            return Err(BackendError::new(
-                "BROWSER_DLL_MISSING",
-                format!("影刀安装目录缺少 {name}"),
+fn reg_enum_string_values(
+    hive: windows::Win32::System::Registry::HKEY,
+    subkey: &str,
+) -> Vec<String> {
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY, KEY_READ, REG_EXPAND_SZ, REG_SZ,
+    };
+
+    let mut out = Vec::new();
+    let key_w = wide(subkey);
+    let mut handle = HKEY::default();
+    unsafe {
+        if RegOpenKeyExW(hive, PCWSTR(key_w.as_ptr()), None, KEY_READ, &mut handle).is_err() {
+            return out;
+        }
+        for index in 0..256 {
+            let mut name_buf = [0u16; 256];
+            let mut name_len = name_buf.len() as u32;
+            let mut val_type = 0u32;
+            let mut data_buf = [0u8; 4096];
+            let mut data_len = data_buf.len() as u32;
+            if RegEnumValueW(
+                handle,
+                index,
+                Some(PWSTR(name_buf.as_mut_ptr())),
+                &mut name_len,
+                None,
+                Some(&mut val_type),
+                Some(data_buf.as_mut_ptr()),
+                Some(&mut data_len),
             )
-            .with_data(backend.evidence())
-            .with_hint(
-                "检查影刀安装；可用 XBOT_SHELL_CLI 指向实际版本目录中的 shadowbot.shell-cli.exe",
-            ));
+            .is_err()
+            {
+                break;
+            }
+            if val_type == REG_SZ.0 || val_type == REG_EXPAND_SZ.0 {
+                let units: Vec<u16> = data_buf[..data_len as usize]
+                    .chunks_exact(2)
+                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                    .collect();
+                let s = String::from_utf16_lossy(&units)
+                    .trim_end_matches('\0')
+                    .trim()
+                    .to_owned();
+                if !s.is_empty() {
+                    out.push(s);
+                }
+            }
+        }
+        let _ = RegCloseKey(handle);
+    }
+    out
+}
+
+fn strip_quotes(value: &str) -> &str {
+    let v = value.trim();
+    v.strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or(v)
+}
+
+fn find_app_path(exe_names: &[&str], fallbacks: &[(&str, &str)]) -> Option<String> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+    // Prefer HKLM (standard machine-wide install) before HKCU (e.g. Canary/SxS).
+    let roots = [
+        (HKEY_LOCAL_MACHINE, r"Software"),
+        (HKEY_LOCAL_MACHINE, r"Software\WOW6432Node"),
+        (HKEY_CURRENT_USER, r"Software"),
+    ];
+    for &exe in exe_names {
+        for &(hive, prefix) in &roots {
+            let key = format!(r"{prefix}\Microsoft\Windows\CurrentVersion\App Paths\{exe}");
+            if let Some(raw) = reg_read_string(hive, &key, "") {
+                let candidate = strip_quotes(&raw);
+                if Path::new(candidate).is_file() {
+                    return Some(candidate.to_owned());
+                }
+            }
         }
     }
-    let runtime = directory
-        .parent()
-        .unwrap_or(&directory)
-        .join(r"dotnet.win-x64\dotnet.exe");
-    if !runtime.is_file() {
-        return Err(
-            BackendError::new("BROWSER_RUNTIME_MISSING", "未找到影刀自带的 .NET 运行时")
-                .with_data(json!({"path":runtime,"installation":backend.evidence()}))
-                .with_hint(
-                    "请检查影刀安装完整性；本适配器需要影刀的 .NET 6 Windows Desktop 运行时",
-                ),
-        );
+    for &(env_var, rel) in fallbacks {
+        if let Some(base) = std::env::var_os(env_var) {
+            let candidate = PathBuf::from(base).join(rel);
+            if candidate.is_file() {
+                return Some(candidate.to_string_lossy().into_owned());
+            }
+        }
     }
+    None
+}
 
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let helper_directory = std::env::temp_dir().join(format!(
-        "xbot-cli-browser-query-{}-{nonce}",
-        std::process::id()
-    ));
-    let io_error = |error: std::io::Error| {
+fn has_native_messaging_host(vendor_paths: &[&str], host_names: &[&str]) -> bool {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+    let roots = [
+        (HKEY_CURRENT_USER, r"Software"),
+        (HKEY_LOCAL_MACHINE, r"Software"),
+        (HKEY_LOCAL_MACHINE, r"Software\WOW6432Node"),
+    ];
+    for &vendor in vendor_paths {
+        for &host in host_names {
+            for &(hive, prefix) in &roots {
+                let key = format!(r"{prefix}\{vendor}\NativeMessagingHosts\{host}");
+                if let Some(raw) = reg_read_string(hive, &key, "") {
+                    let manifest = strip_quotes(&raw);
+                    if Path::new(manifest).is_file() {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn has_chromium_extension_installed(vendor_paths: &[&str]) -> bool {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+    let roots = [
+        (HKEY_CURRENT_USER, r"Software"),
+        (HKEY_LOCAL_MACHINE, r"Software"),
+        (HKEY_LOCAL_MACHINE, r"Software\WOW6432Node"),
+    ];
+    for &vendor in vendor_paths {
+        for &ext_id in EXTENSION_IDS {
+            for &(hive, prefix) in &roots {
+                let key = format!(r"{prefix}\{vendor}\Extensions\{ext_id}");
+                if let Some(path) = reg_read_string(hive, &key, "path") {
+                    if Path::new(strip_quotes(&path)).is_file() {
+                        return true;
+                    }
+                }
+                if reg_read_string(hive, &key, "update_url").is_some() {
+                    return true;
+                }
+            }
+        }
+        for &(hive, prefix) in &roots {
+            let policy_key = format!(r"{prefix}\Policies\{vendor}\ExtensionInstallForcelist");
+            for entry in reg_enum_string_values(hive, &policy_key) {
+                let lower = entry.to_ascii_lowercase();
+                if EXTENSION_IDS.iter().any(|id| lower.starts_with(id)) {
+                    return true;
+                }
+            }
+        }
+    }
+    has_native_messaging_host(vendor_paths, BRIDGE_HOST_NAMES)
+}
+
+fn builtin_browser(
+    id: &str,
+    display_name: &str,
+    pipe_name: Option<&str>,
+    exe_path: Option<String>,
+    extension_present: bool,
+) -> BrowserInfo {
+    let exe_exists = exe_path.as_deref().is_some_and(|p| Path::new(p).is_file());
+    let installed = exe_exists && extension_present;
+    let mut details = Map::new();
+    details.insert("type".into(), json!(id));
+    details.insert(
+        "status".into(),
+        json!(if installed {
+            "installed"
+        } else {
+            "not_installed"
+        }),
+    );
+    details.insert("exePath".into(), exe_path.map_or(Value::Null, |p| json!(p)));
+    details.insert("executableExists".into(), json!(exe_exists));
+    details.insert("source".into(), json!("windows-registry"));
+    BrowserInfo {
+        id: id.into(),
+        name: display_name.into(),
+        installed: Some(installed),
+        registered: false,
+        pipe_name: pipe_name.map(str::to_owned),
+        web_supported: pipe_name.is_some(),
+        details,
+    }
+}
+
+fn builtin_browsers() -> Vec<BrowserInfo> {
+    let chrome_exe = find_app_path(
+        &["chrome.exe"],
+        &[
+            ("ProgramFiles", r"Google\Chrome\Application\chrome.exe"),
+            ("ProgramFiles(x86)", r"Google\Chrome\Application\chrome.exe"),
+            ("LOCALAPPDATA", r"Google\Chrome\Application\chrome.exe"),
+        ],
+    );
+    let edge_exe = find_app_path(
+        &["msedge.exe"],
+        &[
+            (
+                "ProgramFiles(x86)",
+                r"Microsoft\Edge\Application\msedge.exe",
+            ),
+            ("ProgramFiles", r"Microsoft\Edge\Application\msedge.exe"),
+            ("LOCALAPPDATA", r"Microsoft\Edge\Application\msedge.exe"),
+        ],
+    );
+    let bro360_exe = find_app_path(
+        &["360chrome.exe", "360chromex.exe"],
+        &[
+            (
+                "LOCALAPPDATA",
+                r"360Chrome\Chrome\Application\360chrome.exe",
+            ),
+            (
+                "LOCALAPPDATA",
+                r"360ChromeX\Chrome\Application\360chromex.exe",
+            ),
+        ],
+    );
+    let firefox_exe = find_app_path(
+        &["firefox.exe"],
+        &[
+            ("ProgramFiles", r"Mozilla Firefox\firefox.exe"),
+            ("ProgramFiles(x86)", r"Mozilla Firefox\firefox.exe"),
+        ],
+    );
+
+    vec![
+        builtin_browser(
+            "chrome",
+            "Google Chrome",
+            Some(CHROME_PIPE),
+            chrome_exe,
+            has_chromium_extension_installed(&[r"Google\Chrome"]),
+        ),
+        builtin_browser(
+            "edge",
+            "Microsoft Edge",
+            Some(EDGE_PIPE),
+            edge_exe,
+            has_chromium_extension_installed(&[r"Microsoft\Edge"]),
+        ),
+        builtin_browser(
+            "bro360",
+            "360 Browser",
+            Some(BRO360_PIPE),
+            bro360_exe,
+            has_chromium_extension_installed(&["360Chrome", "360ChromeX"]),
+        ),
+        builtin_browser(
+            "firefox",
+            "Mozilla Firefox",
+            None,
+            firefox_exe,
+            has_native_messaging_host(&["Mozilla"], &["shadowbot.chrome.bridge"]),
+        ),
+    ]
+}
+
+// ---------- ShadowBot ChromiumBrowser.config XML Parser ----------
+
+fn strip_xml_comments(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(start) = rest.find("<!--") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 4..];
+        if let Some(end) = after.find("-->") {
+            rest = &after[end + 3..];
+        } else {
+            return out;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn unescape_xml(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        let tail = &rest[amp + 1..];
+        if let Some(semi) = tail.find(';') {
+            let entity = &tail[..semi];
+            let decoded = match entity {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                    u32::from_str_radix(&entity[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                }
+                _ if entity.starts_with('#') => {
+                    entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+                }
+                _ => None,
+            };
+            if let Some(ch) = decoded {
+                out.push(ch);
+                rest = &tail[semi + 1..];
+                continue;
+            }
+        }
+        out.push('&');
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn extract_xml_tag(block: &str, tag: &str) -> String {
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut cursor = block;
+    while let Some(pos) = cursor.find(&open) {
+        let after_name = &cursor[pos + open.len()..];
+        let Some(first) = after_name.as_bytes().first().copied() else {
+            break;
+        };
+        if !matches!(first, b'>' | b'/' | b' ' | b'\t' | b'\r' | b'\n') {
+            cursor = after_name;
+            continue;
+        }
+        let Some(gt) = after_name.find('>') else {
+            break;
+        };
+        if after_name[..gt].trim_end().ends_with('/') {
+            return String::new();
+        }
+        let content_start = &after_name[gt + 1..];
+        if let Some(end) = content_start.find(&close) {
+            return unescape_xml(content_start[..end].trim());
+        }
+        break;
+    }
+    String::new()
+}
+
+fn parse_custom_browsers_xml(xml: &str) -> Vec<BrowserInfo> {
+    let cleaned = strip_xml_comments(xml.trim_start_matches('\u{FEFF}'));
+    let mut browsers = Vec::new();
+    let mut rest = cleaned.as_str();
+    while let Some(start) = rest.find("<ChromiumBrowserInfo") {
+        let after_open = &rest[start + "<ChromiumBrowserInfo".len()..];
+        let Some(gt) = after_open.find('>') else {
+            break;
+        };
+        let body = &after_open[gt + 1..];
+        let Some(end) = body.find("</ChromiumBrowserInfo>") else {
+            break;
+        };
+        let block = &body[..end];
+        rest = &body[end + "</ChromiumBrowserInfo>".len()..];
+
+        let product = extract_xml_tag(block, "ProductName");
+        if product.is_empty() {
+            continue;
+        }
+        let alias = extract_xml_tag(block, "AliasName");
+        let exe_path = extract_xml_tag(block, "ExePath");
+        let pipe_name = extract_xml_tag(block, "PipeName");
+        let pipe_opt = (!pipe_name.is_empty()).then_some(pipe_name);
+        let exe_opt = (!exe_path.is_empty()).then_some(exe_path);
+        let exe_exists = exe_opt.as_deref().is_some_and(|p| Path::new(p).is_file());
+
+        let mut details = Map::new();
+        details.insert("type".into(), json!("customBrowser"));
+        details.insert("productName".into(), json!(product));
+        details.insert("status".into(), json!("registered"));
+        details.insert("exePath".into(), exe_opt.map_or(Value::Null, |p| json!(p)));
+        details.insert("executableExists".into(), json!(exe_exists));
+        details.insert("source".into(), json!("ChromiumBrowser.config"));
+
+        browsers.push(BrowserInfo {
+            id: product.clone(),
+            name: if alias.is_empty() { product } else { alias },
+            installed: None,
+            registered: true,
+            web_supported: pipe_opt.is_some(),
+            pipe_name: pipe_opt,
+            details,
+        });
+    }
+    browsers
+}
+
+fn custom_browsers() -> Res<Vec<BrowserInfo>> {
+    let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") else {
+        return Ok(vec![]);
+    };
+    let config_path = PathBuf::from(local_app_data).join(r"ShadowBot\ChromiumBrowser.config");
+    if !config_path.is_file() {
+        return Ok(vec![]);
+    }
+    let content = fs::read_to_string(&config_path).map_err(|error| {
         BackendError::new(
             "BROWSER_QUERY_IO",
-            format!("无法准备浏览器查询适配器: {error}"),
+            format!(
+                "无法读取自定义浏览器配置 {}: {error}",
+                config_path.display()
+            ),
         )
-    };
-    fs::create_dir(&helper_directory).map_err(io_error)?;
-    let files = HelperFiles(helper_directory);
-    fs::write(files.0.join("BrowserQuery.dll"), HELPER).map_err(io_error)?;
-    fs::write(files.0.join("BrowserQuery.runtimeconfig.json"), CONFIG).map_err(io_error)?;
-
-    let mut command = Command::new(runtime);
-    command
-        .arg(files.0.join("BrowserQuery.dll"))
-        .arg(&directory);
-    let output = core::run_capture(command, 20)?;
-    let response: Value = serde_json::from_str(output.stdout.trim()).map_err(|_| {
-        BackendError::new("BROWSER_QUERY_FAILED", "影刀 DLL 查询未返回有效 JSON")
-            .with_data(json!({"stderr":output.stderr,"stdout":output.stdout}))
     })?;
-    if !output.status.success() || response["ok"] != true {
-        return Err(BackendError::new("BROWSER_QUERY_FAILED", "影刀 DLL 查询失败")
-            .with_data(json!({"response":response,"stderr":output.stderr,"exit_code":output.status.code()}))
-            .with_hint("这是已安装 DLL 的公开成员适配器；升级影刀后可能需要更新适配器，不会回退为浏览器配置扫描"));
-    }
-    serde_json::from_value(response["data"]["browsers"].clone()).map_err(|error| {
-        BackendError::new(
-            "BROWSER_QUERY_FAILED",
-            format!("浏览器列表结构无效: {error}"),
-        )
-    })
+    Ok(parse_custom_browsers_xml(&content))
+}
+
+pub fn inventory() -> Res<Vec<BrowserInfo>> {
+    let mut browsers = builtin_browsers();
+    browsers.extend(custom_browsers()?);
+    Ok(browsers)
 }
 
 pub fn list(all: bool) -> Res<CmdOut> {
@@ -280,11 +667,11 @@ pub fn list(all: bool) -> Res<CmdOut> {
     Ok((
         json!({
             "command":"web.browser.list",
-            "backend":"shadowbot-dll",
+            "backend":"native-registry+config",
             "browsers":browsers,
             "count":browsers.len(),
             "all":all,
-            "note":"installed 为 DLL 判定；registered 仅表示自定义浏览器已注册，不等于插件已启用或已连接"
+            "note":"installed 来自本机注册表扩展/桥接清单判定；registered 仅表示自定义浏览器已注册，不等于插件已启用或已连接"
         }),
         vec![],
     ))
@@ -344,7 +731,7 @@ pub fn target(id: &str) -> Res<BrowserTarget> {
     if id == "cef" {
         return Ok(BrowserTarget {
             id,
-            pipe_prefix: "b99c93f4-6881-4d74-af43-2f3463fe1cc5".into(),
+            pipe_prefix: CEF_PIPE.into(),
             exe_path: None,
         });
     }
@@ -409,6 +796,7 @@ pub fn matches_pipe(path: &str, prefix: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     fn browser(
         id: &str,
@@ -427,6 +815,54 @@ mod tests {
             web_supported: prefix.is_some(),
             details,
         }
+    }
+
+    #[test]
+    fn custom_browser_xml_trims_multiline_paths_unescapes_entities_and_skips_blank_ids() {
+        let xml = "\u{FEFF}<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n\
+        <BrowserInfoList>\r\n\
+          <!-- commented out entry\r\n\
+          <ChromiumBrowserInfo><ProductName>ignored</ProductName></ChromiumBrowserInfo>\r\n\
+          -->\r\n\
+          <ChromiumBrowserInfo>\r\n\
+            <ProductName>ziniaobrowser</ProductName>\r\n\
+            <PipeName>6a831fff-277e-49f4-8c32-76c2db28d9f8</PipeName>\r\n\
+            <ExePath>\r\n      C:\\Apps\\A &amp; B\\ziniaobrowser.exe</ExePath>\r\n\
+            <AliasName></AliasName>\r\n\
+          </ChromiumBrowserInfo>\r\n\
+          <ChromiumBrowserInfo>\r\n\
+            <ProductName>waxiang</ProductName>\r\n\
+            <PipeName/>\r\n\
+            <ExePath>C:\\Apps\\waxiang.exe</ExePath>\r\n\
+            <AliasName>挖象浏览器</AliasName>\r\n\
+          </ChromiumBrowserInfo>\r\n\
+          <ChromiumBrowserInfo>\r\n\
+            <ProductName>   </ProductName>\r\n\
+            <ExePath>C:\\Apps\\blank.exe</ExePath>\r\n\
+          </ChromiumBrowserInfo>\r\n\
+        </BrowserInfoList>";
+
+        let rows = parse_custom_browsers_xml(xml);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].id, "ziniaobrowser");
+        assert_eq!(rows[0].name, "ziniaobrowser");
+        assert_eq!(rows[0].installed, None);
+        assert!(rows[0].registered);
+        assert!(rows[0].web_supported);
+        assert_eq!(
+            rows[0].pipe_name.as_deref(),
+            Some("6a831fff-277e-49f4-8c32-76c2db28d9f8")
+        );
+        assert_eq!(
+            rows[0].details["exePath"],
+            json!(r"C:\Apps\A & B\ziniaobrowser.exe")
+        );
+        assert_eq!(rows[0].details["source"], json!("ChromiumBrowser.config"));
+
+        assert_eq!(rows[1].id, "waxiang");
+        assert_eq!(rows[1].name, "挖象浏览器");
+        assert!(!rows[1].web_supported);
+        assert_eq!(rows[1].pipe_name, None);
     }
 
     #[test]
@@ -477,7 +913,7 @@ mod tests {
     }
 
     #[test]
-    fn selectors_fail_closed_and_preserve_dll_prefixes() {
+    fn selectors_fail_closed_and_preserve_pipe_prefixes() {
         assert_eq!(normalize_id(" 360 ").unwrap(), "bro360");
         assert!(normalize_id(" ").is_err());
         let entry = browser("custom", None, true, Some("unique-guid"));

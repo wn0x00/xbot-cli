@@ -320,8 +320,9 @@ impl<'a> JsonScanner<'a> {
                             let cp = 0x10000
                                 + (((first as u32) - 0xD800) << 10)
                                 + ((second as u32) - 0xDC00);
-                            let ch = char::from_u32(cp)
-                                .ok_or_else(|| BackendError::new("BAD_JSON", "Invalid surrogate."))?;
+                            let ch = char::from_u32(cp).ok_or_else(|| {
+                                BackendError::new("BAD_JSON", "Invalid surrogate.")
+                            })?;
                             out.push(ch);
                         } else if (0xDC00..=0xDFFF).contains(&first) {
                             return Err(BackendError::new(
@@ -329,8 +330,9 @@ impl<'a> JsonScanner<'a> {
                                 "Unpaired low surrogate in JSON string.",
                             ));
                         } else {
-                            let ch = char::from_u32(first as u32)
-                                .ok_or_else(|| BackendError::new("BAD_JSON", "Invalid codepoint."))?;
+                            let ch = char::from_u32(first as u32).ok_or_else(|| {
+                                BackendError::new("BAD_JSON", "Invalid codepoint.")
+                            })?;
                             out.push(ch);
                         }
                     }
@@ -404,7 +406,10 @@ impl<'a> JsonScanner<'a> {
 
     fn skip_value(&mut self, depth: usize) -> Res<()> {
         if depth > MAX_JSON_DEPTH {
-            return Err(BackendError::new("BAD_JSON", "JSON nesting depth exceeded."));
+            return Err(BackendError::new(
+                "BAD_JSON",
+                "JSON nesting depth exceeded.",
+            ));
         }
         self.skip_ws();
         match self.peek() {
@@ -469,7 +474,10 @@ impl<'a> JsonScanner<'a> {
 
     fn parse_value(&mut self, depth: usize) -> Res<RawJson> {
         if depth > MAX_JSON_DEPTH {
-            return Err(BackendError::new("BAD_JSON", "JSON nesting depth exceeded."));
+            return Err(BackendError::new(
+                "BAD_JSON",
+                "JSON nesting depth exceeded.",
+            ));
         }
         self.skip_ws();
         match self.peek() {
@@ -923,10 +931,7 @@ pub fn catalog(dll_path: &Path) -> Res<Value> {
             if id == "password" {
                 continue;
             }
-            let local_name = def
-                .get("localName")
-                .and_then(Value::as_str)
-                .unwrap_or(id);
+            let local_name = def.get("localName").and_then(Value::as_str).unwrap_or(id);
             let record = json!({
                 "id": id,
                 "name": local_name,
@@ -1252,7 +1257,10 @@ pub fn plan(
                 format!("Unknown exact client type ID: {type_id}"),
             ));
         }
-        if let Some(scope) = definition.and_then(|d| d.get("scope")).and_then(Value::as_str) {
+        if let Some(scope) = definition
+            .and_then(|d| d.get("scope"))
+            .and_then(Value::as_str)
+        {
             if scope != "appMainFlowParameter" && !same {
                 return Err(BackendError::new(
                     "BAD_INPUT",
@@ -1273,9 +1281,7 @@ pub fn plan(
         }
 
         let (fallback_kind, fallback_value) = default_initializer(type_id, definition, direction);
-        let mut parameter = old
-            .clone()
-            .unwrap_or_else(|| RawJson::Object(Vec::new()));
+        let mut parameter = old.clone().unwrap_or_else(|| RawJson::Object(Vec::new()));
         parameter.set_key("name", RawJson::String(name.to_owned()));
         parameter.set_key("direction", RawJson::String(direction.to_owned()));
         parameter.set_key("type", RawJson::String(type_id.to_owned()));
@@ -1367,9 +1373,8 @@ pub fn plan(
     let content = if net_change {
         let mut replacement = String::new();
         RawJson::Array(next.clone()).write_pretty(&mut replacement, 0, newline);
-        let mut out = Vec::with_capacity(
-            before.len() - (range_end - range_start) + replacement.len(),
-        );
+        let mut out =
+            Vec::with_capacity(before.len() - (range_end - range_start) + replacement.len());
         out.extend_from_slice(&before[..range_start]);
         out.extend_from_slice(replacement.as_bytes());
         out.extend_from_slice(&before[range_end..]);
@@ -1745,7 +1750,10 @@ mod tests {
         assert_eq!(update["parameters"][0]["value"], "已有值");
         apply(&update).unwrap();
         let after = fs::read_to_string(&f.source).unwrap();
-        assert!(after.contains("\"extra\": 900719925474099312345"), "{after}");
+        assert!(
+            after.contains("\"extra\": 900719925474099312345"),
+            "{after}"
+        );
     }
 
     #[test]
@@ -1790,7 +1798,11 @@ mod tests {
             .unwrap();
         let after: Value = serde_json::from_slice(&after_bytes).unwrap();
         assert!(after["parameters"][0]["value"].is_null());
-        assert!(after["parameters"][1].as_object().unwrap().get("value").is_none());
+        assert!(after["parameters"][1]
+            .as_object()
+            .unwrap()
+            .get("value")
+            .is_none());
     }
 
     #[test]
@@ -1824,7 +1836,11 @@ mod tests {
             json!([{"op": "remove", "name": "keep"}, upsert("bad", "invented.type")]),
             json!([upsert("bad", "password")]),
             json!([upsert_extra("bad", "any", json!({"value": "123"}))]),
-            json!([upsert_extra("bad", "list", json!({"kind": "Expression", "value": ""}))]),
+            json!([upsert_extra(
+                "bad",
+                "list",
+                json!({"kind": "Expression", "value": ""})
+            )]),
             json!([{"op": "remove", "name": "keep", "type": "str"}]),
             json!([upsert_extra("bad", "str", json!({"unknown": true}))]),
         ] {
@@ -1836,7 +1852,14 @@ mod tests {
     #[test]
     fn validates_python_names_nfkc_collisions_and_chinese_identifiers() {
         let f = Fixture::new("visual");
-        for name in ["class", "1name", "x;print(1)", "ｋｅｅｐ", "bad/name", "①bad"] {
+        for name in [
+            "class",
+            "1name",
+            "x;print(1)",
+            "ｋｅｅｐ",
+            "bad/name",
+            "①bad",
+        ] {
             assert!(f.plan(json!([upsert(name, "str")])).is_err(), "{name}");
         }
         assert!(f.plan(json!([upsert("中文参数", "str")])).is_ok());
@@ -1865,8 +1888,7 @@ mod tests {
             let planned = f.plan(json!([upsert("new_param", type_id)])).unwrap();
             assert_eq!(planned["warnings"].as_array().unwrap().len(), 1);
         }
-        let mut manifest: Value =
-            serde_json::from_slice(&fs::read(&f.manifest).unwrap()).unwrap();
+        let mut manifest: Value = serde_json::from_slice(&fs::read(&f.manifest).unwrap()).unwrap();
         manifest["startup"] = json!("process2");
         fs::write(&f.manifest, serde_json::to_vec(&manifest).unwrap()).unwrap();
 
@@ -1985,12 +2007,12 @@ mod tests {
         }))
         .unwrap();
         fs::write(&f.source, text).unwrap();
-        assert!(f.plan(json!([upsert("keep", "plugin.custom.Type")])).is_ok());
+        assert!(f
+            .plan(json!([upsert("keep", "plugin.custom.Type")]))
+            .is_ok());
         assert!(f
             .plan(json!([upsert("new_name", "plugin.custom.Type")]))
             .is_err());
-        assert!(f
-            .plan(json!([{"op": "remove", "name": "keep"}]))
-            .is_ok());
+        assert!(f.plan(json!([{"op": "remove", "name": "keep"}])).is_ok());
     }
 }

@@ -432,12 +432,18 @@ mod tests {
         std::fs::write(root.join("shadowbot-6.4.900").join(RUNTIME_DEV_DLL), b"new").unwrap();
 
         let root_backend = Resolution {
-            path: root.join("shadowbot.shell-cli.exe").to_string_lossy().into(),
+            path: root
+                .join("shadowbot.shell-cli.exe")
+                .to_string_lossy()
+                .into(),
             source: "known-directory:ProgramFiles".into(),
             exists: true,
             explicit: false,
             candidates: vec![Candidate {
-                path: root.join("shadowbot.shell-cli.exe").to_string_lossy().into(),
+                path: root
+                    .join("shadowbot.shell-cli.exe")
+                    .to_string_lossy()
+                    .into(),
                 source: "known-directory:ProgramFiles".into(),
                 exists: true,
             }],
@@ -455,7 +461,9 @@ mod tests {
             candidates: vec![],
         };
         assert_eq!(
-            resolve_runtime_dll_from(&missing_explicit).unwrap_err().code,
+            resolve_runtime_dll_from(&missing_explicit)
+                .unwrap_err()
+                .code,
             "PARAMETER_RUNTIME_MISSING"
         );
         std::fs::remove_dir_all(&root).unwrap();

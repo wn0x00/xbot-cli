@@ -84,9 +84,8 @@ const SHA256_K: [u32; 64] = [
 
 fn sha256_compress(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = [0u32; 64];
-    for i in 0..16 {
-        let j = i * 4;
-        w[i] = u32::from_be_bytes([block[j], block[j + 1], block[j + 2], block[j + 3]]);
+    for (word, chunk) in w.iter_mut().take(16).zip(block.chunks_exact(4)) {
+        *word = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
     }
     for i in 16..64 {
         let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
@@ -331,48 +330,52 @@ fn table_row_size(table: usize, rows: &[u32; 64], heap_sizes: u8) -> Res<usize> 
     let resolution_scope = coded(2, &[0x00, 0x1A, 0x23, 0x01]);
 
     let size = match table {
-        0x00 => 2 + str_sz + 3 * guid_sz, // Module
+        0x00 => 2 + str_sz + 3 * guid_sz,      // Module
         0x01 => resolution_scope + 2 * str_sz, // TypeRef
         0x02 => 4 + 2 * str_sz + type_def_or_ref + tbl(0x04) + tbl(0x06), // TypeDef
-        0x03 => tbl(0x04),                // FieldPtr
-        0x04 => 2 + str_sz + blob_sz,     // Field
-        0x05 => tbl(0x06),                // MethodPtr
+        0x03 => tbl(0x04),                     // FieldPtr
+        0x04 => 2 + str_sz + blob_sz,          // Field
+        0x05 => tbl(0x06),                     // MethodPtr
         0x06 => 8 + str_sz + blob_sz + tbl(0x08), // MethodDef
-        0x07 => tbl(0x08),                // ParamPtr
-        0x08 => 4 + str_sz,               // Param
-        0x09 => tbl(0x02) + type_def_or_ref, // InterfaceImpl
+        0x07 => tbl(0x08),                     // ParamPtr
+        0x08 => 4 + str_sz,                    // Param
+        0x09 => tbl(0x02) + type_def_or_ref,   // InterfaceImpl
         0x0A => member_ref_parent + str_sz + blob_sz, // MemberRef
-        0x0B => 2 + has_constant + blob_sz, // Constant
+        0x0B => 2 + has_constant + blob_sz,    // Constant
         0x0C => has_custom_attribute + custom_attribute_type + blob_sz, // CustomAttribute
-        0x0D => has_field_marshal + blob_sz, // FieldMarshal
+        0x0D => has_field_marshal + blob_sz,   // FieldMarshal
         0x0E => 2 + has_decl_security + blob_sz, // DeclSecurity
-        0x0F => 6 + tbl(0x02),            // ClassLayout
-        0x10 => 4 + tbl(0x04),            // FieldLayout
-        0x11 => blob_sz,                  // StandAloneSig
-        0x12 => tbl(0x02) + tbl(0x14),    // EventMap
-        0x13 => tbl(0x14),                // EventPtr
-        0x14 => 2 + str_sz + type_def_or_ref, // Event
-        0x15 => tbl(0x02) + tbl(0x17),    // PropertyMap
-        0x16 => tbl(0x17),                // PropertyPtr
-        0x17 => 2 + str_sz + blob_sz,     // Property
+        0x0F => 6 + tbl(0x02),                 // ClassLayout
+        0x10 => 4 + tbl(0x04),                 // FieldLayout
+        0x11 => blob_sz,                       // StandAloneSig
+        0x12 => tbl(0x02) + tbl(0x14),         // EventMap
+        0x13 => tbl(0x14),                     // EventPtr
+        0x14 => 2 + str_sz + type_def_or_ref,  // Event
+        0x15 => tbl(0x02) + tbl(0x17),         // PropertyMap
+        0x16 => tbl(0x17),                     // PropertyPtr
+        0x17 => 2 + str_sz + blob_sz,          // Property
         0x18 => 2 + tbl(0x06) + has_semantics, // MethodSemantics
         0x19 => tbl(0x02) + 2 * method_def_or_ref, // MethodImpl
-        0x1A => str_sz,                   // ModuleRef
-        0x1B => blob_sz,                  // TypeSpec
+        0x1A => str_sz,                        // ModuleRef
+        0x1B => blob_sz,                       // TypeSpec
         0x1C => 2 + member_forwarded + str_sz + tbl(0x1A), // ImplMap
-        0x1D => 4 + tbl(0x04),            // FieldRVA
-        0x1E => 8,                        // ENCLog
-        0x1F => 4,                        // ENCMap
-        0x20 => 16 + blob_sz + 2 * str_sz, // Assembly
-        0x21 => 4,                        // AssemblyProcessor
-        0x22 => 12,                       // AssemblyOS
+        0x1D => 4 + tbl(0x04),                 // FieldRVA
+        0x1E => 8,                             // ENCLog
+        0x1F => 4,                             // ENCMap
+        0x20 => 16 + blob_sz + 2 * str_sz,     // Assembly
+        0x21 => 4,                             // AssemblyProcessor
+        0x22 => 12,                            // AssemblyOS
         0x23 => 12 + 2 * blob_sz + 2 * str_sz, // AssemblyRef
-        0x24 => 4 + tbl(0x23),            // AssemblyRefProcessor
-        0x25 => 12 + tbl(0x23),           // AssemblyRefOS
-        0x26 => 4 + str_sz + blob_sz,     // File
+        0x24 => 4 + tbl(0x23),                 // AssemblyRefProcessor
+        0x25 => 12 + tbl(0x23),                // AssemblyRefOS
+        0x26 => 4 + str_sz + blob_sz,          // File
         0x27 => 8 + 2 * str_sz + implementation, // ExportedType
-        0x28 => 8 + str_sz + implementation, // ManifestResource
-        _ => return Err(catalog_err(format!("Unsupported metadata table: 0x{table:02x}"))),
+        0x28 => 8 + str_sz + implementation,   // ManifestResource
+        _ => {
+            return Err(catalog_err(format!(
+                "Unsupported metadata table: 0x{table:02x}"
+            )))
+        }
     };
     Ok(size)
 }
@@ -551,7 +554,9 @@ pub fn parse_manifest_resources(bytes: &[u8]) -> Res<ManifestResources<'_>> {
         )
         .ok_or_else(|| catalog_err("ManifestResource table end overflow."))?;
     if table_end > tables.len() {
-        return Err(catalog_err("ManifestResource table extends past #~ stream."));
+        return Err(catalog_err(
+            "ManifestResource table extends past #~ stream.",
+        ));
     }
 
     let mut entries = Vec::with_capacity(manifest_rows);
@@ -617,7 +622,7 @@ mod tests {
                 res_blob.extend_from_slice(&(data.len() as u32).to_le_bytes());
                 res_blob.extend_from_slice(data);
             }
-            let impl_coded: u16 = if external { (1u16 << 2) | 0 } else { 0 };
+            let impl_coded: u16 = if external { 1u16 << 2 } else { 0 };
             mr_rows.push((res_off, 1u32, name_off, impl_coded));
         }
         while !strings.len().is_multiple_of(4) {
@@ -658,7 +663,7 @@ mod tests {
         meta.extend_from_slice(ver);
         meta.extend_from_slice(&0u16.to_le_bytes()); // Flags
         meta.extend_from_slice(&2u16.to_le_bytes()); // Streams
-        // Header size = 16 + 12 + 4 + (8+4) + (8+12) = 64
+                                                     // Header size = 16 + 12 + 4 + (8+4) + (8+12) = 64
         let tables_off = 64u32;
         let strings_off = tables_off + tables.len() as u32;
         meta.extend_from_slice(&tables_off.to_le_bytes());
@@ -714,7 +719,11 @@ mod tests {
     #[test]
     fn extracts_embedded_resources_and_flags_external_ones() {
         let pe = build_synthetic_cli_pe(&[
-            ("Demo.Resources.buildin_types.json", br#"[{"name":"str"}]"#, false),
+            (
+                "Demo.Resources.buildin_types.json",
+                br#"[{"name":"str"}]"#,
+                false,
+            ),
             ("Demo.Resources.external.blocks.json", b"", true),
         ]);
         let parsed = parse_manifest_resources(&pe).unwrap();
