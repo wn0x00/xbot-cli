@@ -144,8 +144,6 @@ fn classify_error(code: &str) -> (&'static str, i32, bool) {
         code,
         "SHELL_CLI_MISSING"
             | "SPAWN_FAILED"
-            | "BROWSER_DLL_MISSING"
-            | "BROWSER_RUNTIME_MISSING"
             | "WEB_BROWSER_EXECUTABLE_MISSING"
             | "PARAMETER_RUNTIME_MISSING"
     ) {

@@ -194,6 +194,23 @@ fn version(path: &Path) -> Option<Vec<u32>> {
     (parts.len() >= 2 && parts.len() <= 4).then_some(parts)
 }
 
+pub fn version_subdirs(root: &Path) -> Vec<PathBuf> {
+    let mut versions: Vec<_> = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .take(128)
+        .filter_map(|entry| {
+            let path = entry.path();
+            path.is_dir()
+                .then(|| version(&path).map(|v| (v, path)))
+                .flatten()
+        })
+        .collect();
+    versions.sort_by(|a, b| b.0.cmp(&a.0));
+    versions.into_iter().map(|(_, dir)| dir).collect()
+}
+
 fn select(
     override_path: Option<String>,
     roots: &[(PathBuf, String)],

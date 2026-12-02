@@ -181,7 +181,7 @@ xbot-cli python package uninstall openpyxl --expect-app <app-id> --json
 
 ## 6. Web 浏览器自动化（`web`）
 
-通过影刀 Chrome Bridge 命名管道驱动 Chrome、Edge、360 及自定义浏览器，按 **打开/附着 → 快照取 `ref` → 交互 / 生成 XPath** 循环使用：
+驱动影刀插件操作 Chrome、Edge、360 及自定义浏览器，按 **打开/附着 → 快照取 `ref` → 交互 / 生成 XPath** 循环使用：
 
 ```powershell
 # 1. 查询本机浏览器与影刀插件安装状态

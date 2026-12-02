@@ -643,7 +643,7 @@ xbot-cli install --skills --json</code></pre>
   <a class="feature-card" href="cli-reference.html">
     <span class="feature-tag">web / browser</span>
     <h3>Web 浏览器自动化</h3>
-    <p>通过 Chrome Bridge 命名管道驱动 Chrome、Edge、360 及自定义浏览器，支持快照、ref 交互、XPath 与等价影刀 Python 代码生成。</p>
+    <p>驱动影刀插件操作 Chrome、Edge、360 及自定义浏览器，支持快照、ref 交互、XPath 与等价影刀 Python 代码生成。</p>
   </a>
   <a class="feature-card" href="windows-native.html">
     <span class="feature-tag">win32</span>

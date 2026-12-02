@@ -206,11 +206,17 @@ fn browser_discovery_and_selection_are_offline_until_execution() {
         2,
     );
     assert_eq!(conflict["error"]["code"], "BAD_INPUT");
-    let missing = envelope(
+    let listed = envelope(
         &invoke(&["web", "browser", "list", "--json"], None, None),
+        0,
+    );
+    assert_eq!(listed["data"]["backend"], "native-registry+config");
+    assert!(listed["data"]["browsers"].is_array());
+    let missing_types = envelope(
+        &invoke(&["flow", "params", "types", "--json"], None, None),
         3,
     );
-    assert_eq!(missing["error"]["code"], "BROWSER_DLL_MISSING");
+    assert_eq!(missing_types["error"]["code"], "PARAMETER_RUNTIME_MISSING");
 }
 
 #[test]

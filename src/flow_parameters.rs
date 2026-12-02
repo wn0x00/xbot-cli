@@ -1,127 +1,66 @@
-//! Native Copilot parameters with a legacy metadata save/reload/readback adapter.
-//! The helper reads managed resources without loading client assemblies.
+//! Native Copilot parameters with a pure-Rust local metadata save/reload/readback engine.
+//! Managed resource definitions are read directly from the PE/CLI assembly without
+//! loading client assemblies or spawning a .NET runtime.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{File, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
-use std::path::PathBuf;
-use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
 use crate::app_cmds::CmdOut;
 use crate::core::{self, BackendError, Res};
+use crate::flow_param_engine as engine;
 
-const HELPER: &[u8] = include_bytes!("parameter_assets/FlowParameters.dll");
-const CONFIG: &[u8] = include_bytes!("parameter_assets/FlowParameters.runtimeconfig.json");
+const RUNTIME_DEV_DLL: &str = "ShadowBot.Runtime.Development.dll";
 
-struct Adapter {
-    directory: PathBuf,
-    installation: PathBuf,
-    runtime: PathBuf,
-}
-
-impl Drop for Adapter {
-    fn drop(&mut self) {
-        for name in [
-            "FlowParameters.dll",
-            "FlowParameters.runtimeconfig.json",
-            "request.json",
-        ] {
-            let _ = fs::remove_file(self.directory.join(name));
-        }
-        let _ = fs::remove_dir(&self.directory);
+fn find_runtime_dll_in(dir: &Path) -> Option<PathBuf> {
+    let direct = dir.join(RUNTIME_DEV_DLL);
+    if direct.is_file() {
+        return Some(direct);
     }
+    for sub in crate::installation::version_subdirs(dir) {
+        let nested = sub.join(RUNTIME_DEV_DLL);
+        if nested.is_file() {
+            return Some(nested);
+        }
+    }
+    None
 }
 
-impl Adapter {
-    fn new() -> Res<Self> {
-        let backend = crate::installation::shell();
-        let installation = PathBuf::from(&backend.path)
-            .parent()
-            .ok_or_else(|| BackendError::new("PARAMETER_RUNTIME_MISSING", "无法定位影刀安装目录"))?
-            .to_owned();
-        let runtime = installation
-            .parent()
-            .unwrap_or(&installation)
-            .join(r"dotnet.win-x64\dotnet.exe");
-        if !installation
-            .join("ShadowBot.Runtime.Development.dll")
-            .is_file()
-            || !runtime.is_file()
-        {
-            return Err(BackendError::new(
-                "PARAMETER_RUNTIME_MISSING",
-                "缺少影刀类型资源 DLL 或自带的 .NET 运行时",
-            )
-            .with_data(json!({"installation":backend.evidence(),"runtime":runtime}))
+fn resolve_runtime_dll_from(backend: &crate::installation::Resolution) -> Res<PathBuf> {
+    let missing = || {
+        BackendError::new("PARAMETER_RUNTIME_MISSING", "缺少影刀类型资源 DLL")
+            .with_data(json!({"installation": backend.evidence()}))
             .with_hint(
                 "检查影刀安装；可用 XBOT_SHELL_CLI 指向实际版本目录中的 shadowbot.shell-cli.exe",
-            ));
-        }
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let directory = std::env::temp_dir().join(format!(
-            "xbot-cli-flow-parameters-{}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir(&directory).map_err(io_error)?;
-        let adapter = Self {
-            directory,
-            installation,
-            runtime,
-        };
-        fs::write(adapter.directory.join("FlowParameters.dll"), HELPER).map_err(io_error)?;
-        fs::write(
-            adapter.directory.join("FlowParameters.runtimeconfig.json"),
-            CONFIG,
-        )
-        .map_err(io_error)?;
-        Ok(adapter)
-    }
-
-    fn call(&self, action: &str, mut request: Value) -> Res<Value> {
-        request["action"] = json!(action);
-        request["installation"] = json!(self.installation);
-        let file = self.directory.join("request.json");
-        fs::write(
-            &file,
-            serde_json::to_vec(&request).expect("adapter request"),
-        )
-        .map_err(io_error)?;
-        let mut command = Command::new(&self.runtime);
-        command
-            .arg(self.directory.join("FlowParameters.dll"))
-            .arg(file);
-        let output = core::run_capture(command, 30)?;
-        let response: Value = serde_json::from_str(output.stdout.trim()).map_err(|_| {
-            BackendError::new("PARAMETER_ADAPTER_FAILED", "参数适配器没有返回有效 JSON").with_data(
-                json!({"stdout":output.stdout,"stderr":output.stderr,"outcome":"unknown"}),
             )
-        })?;
-        if !output.status.success() || response["ok"] != true {
-            return Err(BackendError::new(
-                response["error"]["code"]
-                    .as_str()
-                    .unwrap_or("PARAMETER_ADAPTER_FAILED"),
-                response["error"]["message"]
-                    .as_str()
-                    .unwrap_or("参数适配器失败"),
-            )
-            .with_data(response["data"].clone())
-            .with_retryable(false));
-        }
-        Ok(response["data"].clone())
+    };
+    if backend.explicit && !backend.exists {
+        return Err(missing());
     }
+    if let Some(dir) = Path::new(&backend.path).parent() {
+        if let Some(found) = find_runtime_dll_in(dir) {
+            return Ok(found);
+        }
+    }
+    if !backend.explicit {
+        for candidate in &backend.candidates {
+            if !candidate.exists {
+                continue;
+            }
+            if let Some(dir) = Path::new(&candidate.path).parent() {
+                if let Some(found) = find_runtime_dll_in(dir) {
+                    return Ok(found);
+                }
+            }
+        }
+    }
+    Err(missing())
 }
 
-fn io_error(error: std::io::Error) -> BackendError {
-    BackendError::new(
-        "PARAMETER_ADAPTER_FAILED",
-        format!("参数适配器文件操作失败: {error}"),
-    )
+fn locate_runtime_dll() -> Res<PathBuf> {
+    resolve_runtime_dll_from(&crate::installation::shell())
 }
 
 // Deny sharing while this process holds the handle; no stale lock survives a crash.
@@ -143,7 +82,8 @@ fn lock(app_id: &str) -> Res<File> {
 }
 
 pub fn types() -> Res<CmdOut> {
-    let catalog = Adapter::new()?.call("catalog", json!({}))?;
+    let dll = locate_runtime_dll()?;
+    let catalog = engine::catalog(&dll)?;
     Ok((
         json!({
             "command":"flow.params.types", "backend":"local-client-resources",
@@ -258,25 +198,27 @@ pub fn set(flow_id: Option<&str>, payload: Value) -> Res<CmdOut> {
     let _lock = lock(&app_id)?;
     let info = session(&app_id)?;
     idle()?;
-    let adapter = Adapter::new()?;
+    let dll = locate_runtime_dll()?;
     let users_root =
         PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(|| {
             BackendError::new("PARAMETER_RUNTIME_MISSING", "LOCALAPPDATA 未设置")
         })?)
         .join(r"ShadowBot\users");
-    let context = adapter.call(
-        "context",
-        json!({
-            "users_root":users_root,"app_id":app_id,"flow_id":flow_id
-        }),
-    )?;
-    let catalog = adapter.call("catalog", json!({}))?;
-    let request = json!({
-        "package_dir":context["package_dir"],"app_id":app_id,"flow_id":flow_id,
-        "operations":payload["operations"],"types":catalog["types"]
-    });
+    let context = engine::resolve_context(&users_root, &app_id, &flow_id)?;
+    let package_dir = PathBuf::from(
+        context["package_dir"]
+            .as_str()
+            .expect("resolved package_dir"),
+    );
+    let catalog = engine::catalog(&dll)?;
     // Validate the entire batch before saving existing edits or replacing any metadata.
-    let mut plan = adapter.call("plan", request.clone())?;
+    let mut plan = engine::plan(
+        &package_dir,
+        &app_id,
+        &flow_id,
+        &payload["operations"],
+        &catalog["types"],
+    )?;
     let mut progress = json!({
         "app_id":app_id,"flow_id":flow_id,"saved_existing_changes":false,
         "written":false,"reloaded":false,"readback_verified":false
@@ -288,9 +230,14 @@ pub fn set(flow_id: Option<&str>, payload: Value) -> Res<CmdOut> {
             .map_err(|error| stage_error(error, "save_existing", &progress))?;
         progress["saved_existing_changes"] = json!(true);
         clean_session(&app_id).map_err(|error| stage_error(error, "after_save", &progress))?;
-        plan = adapter
-            .call("plan", request)
-            .map_err(|error| stage_error(error, "replan_after_save", &progress))?;
+        plan = engine::plan(
+            &package_dir,
+            &app_id,
+            &flow_id,
+            &payload["operations"],
+            &catalog["types"],
+        )
+        .map_err(|error| stage_error(error, "replan_after_save", &progress))?;
     }
     let before =
         readback(&flow_id).map_err(|error| stage_error(error, "read_before_write", &progress))?;
@@ -305,7 +252,7 @@ pub fn set(flow_id: Option<&str>, payload: Value) -> Res<CmdOut> {
     clean_session(&app_id).map_err(|error| stage_error(error, "before_write", &progress))?;
     if plan["changed"] == true {
         progress["written"] = Value::Null;
-        match adapter.call("apply", json!({"plan":plan})) {
+        match engine::apply(&plan) {
             Ok(_) => progress["written"] = json!(true),
             Err(error) => {
                 if let Some(written) = error.data.as_ref().and_then(|data| data.get("written")) {
@@ -451,6 +398,7 @@ fn native_parameter_error(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::installation::{Candidate, Resolution};
 
     #[test]
     fn out_readback_normalizes_absent_initializer_without_evaluating_values() {
@@ -471,5 +419,53 @@ mod tests {
         assert_eq!(error.retryable, Some(false));
         assert!(error.data.unwrap()["applied"].is_null());
         assert!(error.hint.unwrap().contains("不要整批重试"));
+    }
+
+    #[test]
+    fn resolves_runtime_dll_from_version_subdir_and_fails_closed_on_explicit_missing() {
+        let root = std::env::temp_dir().join(format!("xbot-dll-resolve-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("shadowbot-6.3.39")).unwrap();
+        std::fs::create_dir_all(root.join("shadowbot-6.4.900")).unwrap();
+        std::fs::write(root.join("shadowbot.shell-cli.exe"), b"shim").unwrap();
+        std::fs::write(root.join("shadowbot-6.3.39").join(RUNTIME_DEV_DLL), b"old").unwrap();
+        std::fs::write(root.join("shadowbot-6.4.900").join(RUNTIME_DEV_DLL), b"new").unwrap();
+
+        let root_backend = Resolution {
+            path: root
+                .join("shadowbot.shell-cli.exe")
+                .to_string_lossy()
+                .into(),
+            source: "known-directory:ProgramFiles".into(),
+            exists: true,
+            explicit: false,
+            candidates: vec![Candidate {
+                path: root
+                    .join("shadowbot.shell-cli.exe")
+                    .to_string_lossy()
+                    .into(),
+                source: "known-directory:ProgramFiles".into(),
+                exists: true,
+            }],
+        };
+        assert_eq!(
+            resolve_runtime_dll_from(&root_backend).unwrap(),
+            root.join("shadowbot-6.4.900").join(RUNTIME_DEV_DLL)
+        );
+
+        let missing_explicit = Resolution {
+            path: root.join("missing.exe").to_string_lossy().into(),
+            source: "environment".into(),
+            exists: false,
+            explicit: true,
+            candidates: vec![],
+        };
+        assert_eq!(
+            resolve_runtime_dll_from(&missing_explicit)
+                .unwrap_err()
+                .code,
+            "PARAMETER_RUNTIME_MISSING"
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
