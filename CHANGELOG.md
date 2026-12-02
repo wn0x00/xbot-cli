@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.12.4](https://github.com/wn0x00/xbot-cli/compare/v0.12.3...v0.12.4) (2026-12-02)
+
+v0.12.4 — Skill 更名精简、重装强制覆盖与源码按领域分层
+
+- 将内置 Skill `xbot-cli-doc` 重命名为 `xbot-cli`，同步更新三份内置 Skill 的元数据与互链、CLI 帮助文案、文档及测试，并移除全部三份 Skill 下的 `agents/` 目录（#40）。
+- 调整 `xbot-cli install --skills` 行为：重新安装直接按目录原子替换并强制覆盖现有 Skill（无需 `--yes`，不再返回 `SKILL_CONFLICT`，且自动清理旧版残留文件）；历史旧名目录（`xbot-app-dev`、`xbot-development-standards`、`xbot-cli-doc`）仍自动迁移备份至 `.agents/skill-backups/`（#40）。
+- 按业务领域重构 `src/` 源码目录结构（`cli/`、`runtime/`、`studio/`、`web/`、`win32/`、`oapi/`），收拢内嵌 JS/PS1 资产至对应领域 `assets/` 目录并将公共输出类型 `CmdOut` 下沉至 `runtime`，对外 CLI 行为与协议零变更（#41）。
+
 ## [0.12.3](https://github.com/wn0x00/xbot-cli/compare/v0.12.2...v0.12.3) (2026-12-02)
 
 v0.12.3 — 纯 Rust 移除 .NET Helper 依赖与文档精简
