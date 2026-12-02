@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    tags-ignore:
+      - 'v*'
   pull_request:
   workflow_dispatch:
 
@@ -50,6 +52,9 @@ jobs:
 
       - name: Install pinned Rust toolchain
         run: rustup show
+
+      - name: Check Python runtime
+        run: python --version
 
       - name: Install npm project
         run: npm ci --ignore-scripts

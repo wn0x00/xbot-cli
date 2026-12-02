@@ -22,6 +22,10 @@ def main():
                         "Add-Type -Path " + quote(source) + " -OutputAssembly " + quote(provider)
                         + " -OutputType ConsoleApplication -ReferencedAssemblies System.Web.Extensions"],
                        check=True, capture_output=True, timeout=30)
+        # Warm up the freshly compiled mock executable so Windows Defender scanning does not
+        # consume the short 2s timeout budget on the first timed fault assertion.
+        warmup = subprocess.run([str(provider)], input=b'{"request":null}', capture_output=True, timeout=30)
+        assert warmup.returncode == 1 and b"WIN32_PROVIDER_ERROR" in warmup.stdout, warmup
         state = directory / "state"
         state.mkdir()
         count = directory / "count.txt"

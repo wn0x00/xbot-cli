@@ -25,12 +25,13 @@ function flowSource(data) {
   if (Array.isArray(data?.blocks)) return { kind: "visualflow", text: JSON.stringify(data, null, 2) };
   fail("FLOW_SOURCE_UNSUPPORTED", "Expected full CodeFlow content or VisualFlow blocks");
 }
-function observations(source, locator, callsite, python = "python") {
+function observations(source, locator, callsite, python = "python", timeout = 30000) {
   if (source.kind !== "codeflow") return { adapter: "unverified-visualflow", calls: [], unresolved: [], complete: false };
   const result = spawnSync(python, ["-I", path.join(__dirname, "locator", "usage-ast.py")], {
     input: JSON.stringify({ source: source.text, locator, callsite }), encoding: "utf8",
-    windowsHide: true, shell: false, timeout: 10000, maxBuffer: 2 * 1024 * 1024,
+    windowsHide: true, shell: false, timeout, maxBuffer: 2 * 1024 * 1024,
   });
+  if (result.error?.code === "ETIMEDOUT") fail("USAGE_AST_TIMEOUT", "Read-only Python AST adapter timed out");
   if (result.error || result.status !== 0) fail("USAGE_AST_UNAVAILABLE", "Python 3.8+ is required for the read-only AST adapter");
   try { return JSON.parse(result.stdout); }
   catch { fail("USAGE_AST_INVALID", "AST adapter returned incomplete evidence"); }
