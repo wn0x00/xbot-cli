@@ -602,12 +602,7 @@ xbot-cli oapi api schema job.start --json</code></pre>
 }
 
 function renderHomePage(pkg, pagesCount, oapiCount) {
-  const agentPrompt = [
-    '请使用 xbot-cli 帮我操作影刀 RPA。步骤：',
-    "1. 全局安装：npm install -g '@guanzhu.me/xbot-cli'（需要 Windows x64、Node.js 22+，且本机影刀客户端已启动登录）；",
-    '2. 在我的项目目录运行 xbot-cli install --skills --json 安装三份 Skill；先读 .agents/skills/xbot-cli-doc/SKILL.md，开发指令读 xbot-activity-dev/SKILL.md，维护已有指令读 xbot-activity-fix/SKILL.md，并安排相应任务清单；',
-    '3. 先运行 xbot-cli client info --json 与 xbot-cli status --json 确认客户端和当前应用，复杂操作先用 schema 与 --dry-run 核对后再执行。',
-  ].join('\n');
+  const agentPrompt = "请全局安装 `npm install -g '@guanzhu.me/xbot-cli'` 并在当前项目运行 `xbot-cli install --skills --json` 导入内置 Skill，先用 `xbot-cli status --json` 检查环境，再按 `help` / `schema` / `--dry-run` / `--json` 规范帮我操作影刀 RPA（发布、回收等高风险操作须先经我确认）。";
 
   return `
 <section class="hero">
