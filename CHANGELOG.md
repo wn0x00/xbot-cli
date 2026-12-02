@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [0.12.3](https://github.com/wn0x00/xbot-cli/compare/v0.12.2...v0.12.3) (2026-12-02)
+
+v0.12.3 — 纯 Rust 移除 .NET Helper 依赖与文档精简
+
+- 以纯 Rust 重写浏览器发现与流程参数引擎，彻底移除 `helpers/`、内嵌 `.dll` 资产及影刀 `.NET 6` 运行时依赖（#38）：
+  - 原生 PE32/PE32+ 与 ECMA-335 `ManifestResource` 解析器及 FIPS 180-4 SHA-256 直接读取本机 `ShadowBot.Runtime.Development.dll` 类型目录，并修复影刀 6.4 版本子目录（如 `shadowbot-6.4.15`）下类型资源自动定位问题。
+  - 流程参数引擎原生实现保留原始字节的 JSON 区间替换（完整保留超大整数、`1e400`、`-0`、BOM、CRLF/LF 与未知字段）、Windows `NormalizeString(NormalizationKC)` + PEP 3131 标识符校验、重解析点路径拦截与 `ReplaceFileW` 原子替换。
+  - `web browser list` 改为直接读取 Windows 注册表（`App Paths` / `NativeMessagingHosts` / `Extensions`）与 `%LOCALAPPDATA%\ShadowBot\ChromiumBrowser.config` XML，去除多行 `<ExePath>` 空白并解码实体，不再依赖旧版 `ShadowBot.Common.dll`。
+- 精简用户文档、在线文档站与 README：移除过时文档与在线文档站内的内置 Skill 展示，在 README 顶部提供可一键复制的 AI Agent 接入指令，并统一 Web 自动化“驱动影刀插件”文案（#34, #35, #36, #37, #38）。
+
 ## [0.12.2](https://github.com/wn0x00/xbot-cli/compare/v0.12.1...v0.12.2) (2026-12-02)
 
 v0.12.2 — 依赖升级、空桌面枚举修复与 GitHub Pages 文档站点
