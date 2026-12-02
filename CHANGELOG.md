@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.12.2](https://github.com/wn0x00/xbot-cli/compare/v0.12.1...v0.12.2) (2026-12-02)
+
+v0.12.2 — 依赖升级、空桌面枚举修复与 GitHub Pages 文档站点
+
+- 升级核心 Rust 依赖：`ureq 3.5.2`（适配 `Agent` 配置、保留标准大小写请求头与 URL 脱敏错误分类）、`windows 0.62.2`、`base64 0.23.1`、`clap 4.6.10`、`url 2.5.9`，并为 `.github/dependabot.yml` 增加更新分组避免后续 `Cargo.lock` PR 冲突（#31）。
+- 修复 `win32 list` 在无可见顶层窗口环境调用 `EnumWindows` 时因残留 `LastError` 误报 `WIN32_WINDOW_ENUM_FAILED` 的问题（#31）。
+- 新增零外部依赖、零外链 CDN 的 GitHub Pages 帮助文档站（`npm run docs:build` / `docs:preview`）与自动部署工作流 `.github/workflows/pages.yml`，覆盖 CLI 参考、流程参数、Windows 原生激活、44 个 Open API 筛选目录、416 条 Flow 转 Code 速查表及三份内置 Skill，并移除历史 `backups/skills/` 目录（#32）。
+
 ## [0.12.1](https://github.com/wn0x00/xbot-cli/compare/v0.12.0...v0.12.1) (2026-12-01)
 
 v0.12.1 — 开发与维护共用 Flow 转 Code 调用对照
