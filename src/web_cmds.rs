@@ -155,18 +155,16 @@ fn normalize_url(input: &str) -> Res<String> {
         }
         format!("https://{input}")
     };
-    let parsed = ureq::get(&candidate).request_url().map_err(|_| invalid())?;
+    let parsed = url::Url::parse(&candidate).map_err(|_| invalid())?;
+    let host = parsed.host_str().ok_or_else(invalid)?;
     if !matches!(parsed.scheme(), "http" | "https")
-        || !parsed.as_url().username().is_empty()
-        || parsed.as_url().password().is_some()
-        || (!explicit
-            && !parsed.host().contains('.')
-            && parsed.host() != "localhost"
-            && !parsed.host().starts_with('['))
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || (!explicit && !host.contains('.') && host != "localhost" && !host.starts_with('['))
     {
         return Err(invalid());
     }
-    Ok(parsed.as_url().to_string())
+    Ok(parsed.to_string())
 }
 
 fn temporary_name(refid: &str) -> String {

@@ -38,8 +38,10 @@ fn list(title: Option<&str>, exact: bool, pid: Option<u32>, all: bool) -> Res<Va
     use std::path::PathBuf;
 
     use serde_json::json;
-    use windows::core::PWSTR;
-    use windows::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM};
+    use windows::core::{BOOL, PWSTR};
+    use windows::Win32::Foundation::{
+        CloseHandle, GetLastError, SetLastError, ERROR_SUCCESS, HWND, LPARAM,
+    };
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
         PROCESS_QUERY_LIMITED_INFORMATION,
@@ -132,9 +134,18 @@ fn list(title: Option<&str>, exact: bool, pid: Option<u32>, all: bool) -> Res<Va
         windows: Vec::new(),
         paths: HashMap::new(),
     };
-    unsafe { EnumWindows(Some(collect), LPARAM(&mut search as *mut Search as isize)) }.map_err(
-        |error| BackendError::new("WIN32_WINDOW_ENUM_FAILED", format!("枚举窗口失败: {error}")),
-    )?;
+    unsafe {
+        SetLastError(ERROR_SUCCESS);
+        if EnumWindows(Some(collect), LPARAM(&mut search as *mut Search as isize)).is_err() {
+            let error = GetLastError();
+            if error != ERROR_SUCCESS {
+                return Err(BackendError::new(
+                    "WIN32_WINDOW_ENUM_FAILED",
+                    format!("枚举窗口失败: {}", windows::core::Error::from(error)),
+                ));
+            }
+        }
+    }
     search.windows.sort_by(|left, right| {
         left["title"]
             .as_str()

@@ -566,7 +566,7 @@ mod native {
             )
         };
         if allocation.is_null() {
-            return Err(api(windows::core::Error::from_win32()));
+            return Err(api(windows::core::Error::from_thread()));
         }
         let base = match u32::try_from(allocation as usize) {
             Ok(value) => value,

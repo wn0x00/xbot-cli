@@ -530,17 +530,24 @@ pub(crate) fn rpc_session(
 ) -> Res<(Value, Option<String>)> {
     let payload = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
     let response = http_rpc(endpoint, payload, timeout_secs, session, protocol)?;
-    let session = response.header("Mcp-Session-Id").map(str::to_owned);
+    let session = response
+        .headers()
+        .get("Mcp-Session-Id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let event_stream = response
-        .header("Content-Type")
+        .headers()
+        .get("Content-Type")
+        .and_then(|v| v.to_str().ok())
         .is_some_and(|header| header.starts_with("text/event-stream"));
     let body = read_mcp_body(response)?;
     Ok((decode_rpc_body(&body, event_stream)?, session))
 }
 
-fn read_mcp_body(response: ureq::Response) -> Res<String> {
+fn read_mcp_body(response: ureq::http::Response<ureq::Body>) -> Res<String> {
     let mut bytes = Vec::new();
     response
+        .into_body()
         .into_reader()
         .take(MAX_MCP_RESPONSE_SIZE + 1)
         .read_to_end(&mut bytes)
@@ -578,40 +585,44 @@ fn http_rpc(
     timeout_secs: u64,
     session: Option<&str>,
     protocol: Option<&str>,
-) -> Res<ureq::Response> {
+) -> Res<ureq::http::Response<ureq::Body>> {
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
-    let client = AGENT.get_or_init(|| ureq::AgentBuilder::new().build());
+    let client = AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .build()
+            .into()
+    });
     let mut request = client
         .post(endpoint)
-        .timeout(Duration::from_secs(timeout_secs))
-        .set("Content-Type", "application/json")
-        .set("Accept", "application/json, text/event-stream");
+        .config()
+        .timeout_global(Some(Duration::from_secs(timeout_secs)))
+        .build()
+        .header_raw("Content-Type", b"application/json")
+        .header_raw("Accept", b"application/json, text/event-stream");
     if let Some(id) = session {
-        request = request.set("Mcp-Session-Id", id);
+        request = request.header_raw("Mcp-Session-Id", id.as_bytes());
     }
     if let Some(version) = protocol {
-        request = request.set("MCP-Protocol-Version", version);
+        request = request.header_raw("MCP-Protocol-Version", version.as_bytes());
     }
-    let response = request.send_json(payload);
-    let response = match response {
-        Ok(response) => response,
-        Err(ureq::Error::Status(status, response)) => {
-            let body = read_mcp_body(response)?;
-            let value = serde_json::from_str(&body)
-                .unwrap_or_else(|_| json!({"text": truncate(&body, 4096)}));
-            let mut error = backend_error(&value, "MCP_HTTP", &format!("MCP 返回 HTTP {status}"));
-            error.data = Some(json!({"http_status": status, "response": value}));
-            return Err(error);
-        }
-        Err(ureq::Error::Transport(error)) => {
-            let backend = "studio-mcp";
-            return Err(BackendError::new(
-                "MCP_OFFLINE",
-                format!("{backend} 不可达或响应中断: {error}"),
-            )
-            .with_hint("先检查连接和已有操作状态；写入或运行可能已开始，不要自动重试"));
-        }
-    };
+    let response = request.send_json(&payload).map_err(|error| {
+        let backend = "studio-mcp";
+        BackendError::new(
+            "MCP_OFFLINE",
+            format!("{backend} 不可达或响应中断: {error}"),
+        )
+        .with_hint("先检查连接和已有操作状态；写入或运行可能已开始，不要自动重试")
+    })?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        let body = read_mcp_body(response)?;
+        let value =
+            serde_json::from_str(&body).unwrap_or_else(|_| json!({"text": truncate(&body, 4096)}));
+        let mut error = backend_error(&value, "MCP_HTTP", &format!("MCP 返回 HTTP {status}"));
+        error.data = Some(json!({"http_status": status, "response": value}));
+        return Err(error);
+    }
     Ok(response)
 }
 
