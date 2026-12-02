@@ -1429,6 +1429,29 @@ struct Client {
     agent: ureq::Agent,
 }
 
+fn ureq_error_kind(error: &ureq::Error) -> &'static str {
+    match error {
+        ureq::Error::StatusCode(_) => "StatusCode",
+        ureq::Error::Http(_) => "Http",
+        ureq::Error::BadUri(_) => "BadUri",
+        ureq::Error::Protocol(_) => "Protocol",
+        ureq::Error::Io(_) => "Io",
+        ureq::Error::Timeout(_) => "Timeout",
+        ureq::Error::HostNotFound => "HostNotFound",
+        ureq::Error::RedirectFailed => "RedirectFailed",
+        ureq::Error::InvalidProxyUrl => "InvalidProxyUrl",
+        ureq::Error::ConnectionFailed => "ConnectionFailed",
+        ureq::Error::BodyStalled => "BodyStalled",
+        ureq::Error::Tls(_) => "Tls",
+        ureq::Error::Pem(_) => "Pem",
+        ureq::Error::TooManyRedirects => "TooManyRedirects",
+        ureq::Error::Decompress(_, _) => "Decompress",
+        ureq::Error::Json(_) => "Json",
+        ureq::Error::ConnectProxyFailed(_) => "ConnectProxyFailed",
+        _ => "Transport",
+    }
+}
+
 impl Client {
     fn new(timeout: u64) -> Res<Self> {
         Self::with_credentials(timeout, Credentials::resolve()?)
@@ -1466,7 +1489,11 @@ impl Client {
             secrets,
             expires_in: None,
             deadline: Instant::now() + Duration::from_secs(timeout),
-            agent: ureq::AgentBuilder::new().redirects(0).build(),
+            agent: ureq::Agent::config_builder()
+                .max_redirects(0)
+                .http_status_as_error(false)
+                .build()
+                .into(),
         })
     }
 
@@ -1597,19 +1624,17 @@ impl Client {
 
     fn exchange(&self, request: &Request) -> Res<Value> {
         let url = self.request_url(request)?;
-        let mut http = self
-            .agent
-            .request(&request.endpoint.method, url.as_str())
-            .timeout(self.remaining()?)
-            .set("Accept", "application/json");
-        if request.endpoint.name != "auth.token" {
+        let remaining = self.remaining()?;
+        let auth_header = if request.endpoint.name != "auth.token" {
             let token = self
                 .token
                 .as_deref()
                 .ok_or_else(|| BackendError::new("PLATFORM_AUTH", "尚未获取平台 token"))?;
-            http = http.set("Authorization", &format!("Bearer {token}"));
-        }
-        let response = if let Some((name, bytes)) = &request.upload {
+            Some(format!("Bearer {token}"))
+        } else {
+            None
+        };
+        let (content_type, body_bytes) = if let Some((name, bytes)) = &request.upload {
             let boundary = format!(
                 "xbot-{}-{}",
                 std::process::id(),
@@ -1621,31 +1646,70 @@ impl Client {
             let mut multipart = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
             multipart.extend_from_slice(bytes);
             multipart.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-            http.set(
-                "Content-Type",
-                &format!("multipart/form-data; boundary={boundary}"),
+            (
+                Some(format!("multipart/form-data; boundary={boundary}")),
+                Some(multipart),
             )
-            .send_bytes(&multipart)
         } else if request.endpoint.method == "GET" {
-            http.call()
+            (None, None)
         } else {
-            http.send_json(request.body.clone())
+            let json_bytes = serde_json::to_vec(&request.body)
+                .map_err(|e| BackendError::new("BAD_INPUT", format!("序列化请求体失败: {e}")))?;
+            (Some("application/json".to_owned()), Some(json_bytes))
         };
-        let response = match response {
-            Ok(response) | Err(ureq::Error::Status(_, response)) => response,
-            Err(ureq::Error::Transport(error)) => {
-                // ureq error Display includes the full URL; auth URLs contain secrets.
-                return Err(BackendError::new(
-                    "PLATFORM_NETWORK",
-                    format!("平台 API 网络请求失败 ({:?})", error.kind()),
-                )
-                .with_data(json!({"endpoint":request.endpoint.name,"outcome":"unknown"}))
-                .with_retryable(!request.endpoint.mutating));
+        let run_result = match body_bytes {
+            Some(bytes) => {
+                let mut req = match request.endpoint.method.as_str() {
+                    "POST" => self.agent.post(url.as_str()),
+                    "PUT" => self.agent.put(url.as_str()),
+                    "PATCH" => self.agent.patch(url.as_str()),
+                    "DELETE" => self.agent.delete(url.as_str()).force_send_body(),
+                    method => {
+                        return Err(BackendError::new(
+                            "PLATFORM_CONFIG",
+                            format!("不支持的平台 HTTP 方法: {method}"),
+                        ));
+                    }
+                }
+                .config()
+                .timeout_global(Some(remaining))
+                .build()
+                .header_raw("Accept", b"application/json");
+                if let Some(auth) = &auth_header {
+                    req = req.header_raw("Authorization", auth.as_bytes());
+                }
+                if let Some(ct) = &content_type {
+                    req = req.header_raw("Content-Type", ct.as_bytes());
+                }
+                req.send(bytes)
+            }
+            None => {
+                let mut req = self
+                    .agent
+                    .get(url.as_str())
+                    .config()
+                    .timeout_global(Some(remaining))
+                    .build()
+                    .header_raw("Accept", b"application/json");
+                if let Some(auth) = &auth_header {
+                    req = req.header_raw("Authorization", auth.as_bytes());
+                }
+                req.call()
             }
         };
-        let status = response.status();
+        let response = run_result.map_err(|error| {
+            // ureq error Display may include the full URL; auth URLs contain secrets.
+            BackendError::new(
+                "PLATFORM_NETWORK",
+                format!("平台 API 网络请求失败 ({})", ureq_error_kind(&error)),
+            )
+            .with_data(json!({"endpoint":request.endpoint.name,"outcome":"unknown"}))
+            .with_retryable(!request.endpoint.mutating)
+        })?;
+        let status = response.status().as_u16();
         let mut bytes = Vec::new();
         response
+            .into_body()
             .into_reader()
             .take(MAX_RESPONSE + 1)
             .read_to_end(&mut bytes)
