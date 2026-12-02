@@ -12,8 +12,13 @@ test('GitHub Pages docs build generates valid pages, search index, and zero brok
   t.after(() => rmSync(outDir, { recursive: true, force: true }));
 
   const result = buildDocs(outDir);
-  assert.ok(result.pages.length >= 10, `expected >= 10 docs pages, got ${result.pages.length}`);
+  assert.ok(result.pages.length >= 8, `expected >= 8 docs pages, got ${result.pages.length}`);
   assert.ok(result.searchEntries >= 40, `expected >= 40 search entries, got ${result.searchEntries}`);
+  assert.equal(
+    result.pages.some(file => file.startsWith('skill-') || file === 'flow-to-code.html'),
+    false,
+    `skill pages should not be published online: ${result.pages.join(', ')}`,
+  );
 
   for (const required of [
     '.nojekyll',
@@ -77,10 +82,4 @@ test('GitHub Pages docs build generates valid pages, search index, and zero brok
   const oapiHtml = htmlByFile.get('oapi-reference.html');
   const oapiRows = (oapiHtml.match(/data-filter-row/g) || []).length;
   assert.equal(oapiRows, 44, `expected 44 OAPI endpoint rows, got ${oapiRows}`);
-
-  // Verify Flow-to-Code catalog lists all 416 visual instructions
-  const flowToCodeHtml = htmlByFile.get('flow-to-code.html');
-  assert.ok(flowToCodeHtml, 'missing flow-to-code.html');
-  const flowRows = (flowToCodeHtml.match(/data-filter-row/g) || []).length;
-  assert.equal(flowRows, 416, `expected 416 Flow-to-Code rows, got ${flowRows}`);
 });

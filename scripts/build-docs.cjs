@@ -601,140 +601,6 @@ xbot-cli oapi api schema job.start --json</code></pre>
   return { html, toc, sections };
 }
 
-function findFlowToCodeSource() {
-  const candidates = [
-    'skills/xbot-activity-dev/references/xbot-visual-to-xbot.md',
-    'src/sdk_assets/xbot-visual-to-xbot.md',
-  ];
-  for (const rel of candidates) {
-    if (existsSync(join(ROOT, rel))) return rel;
-  }
-  return null;
-}
-
-function renderFlowToCodePage(relPath) {
-  const text = readFileSync(join(ROOT, relPath), 'utf8').replace(/\r\n/g, '\n');
-  const lines = text.split('\n');
-  const rows = [];
-  let currentGroup = '';
-
-  for (const line of lines) {
-    const h3 = line.match(/^###\s+(\d+\.\s+.+)$/);
-    if (h3) {
-      currentGroup = h3[1].replace(/（\d+\s*项）$/, '').trim();
-      continue;
-    }
-    if (!currentGroup || !line.startsWith('|')) continue;
-    const cols = splitTableRow(line);
-    if (cols.length < 6 || !/^\d+$/.test(cols[0])) continue;
-    const [num, titleCell, fnCell, codeCell, ioCell, noteCell] = cols;
-    const titleParts = titleCell.split(/<br\s*\/?>/i).map(s => s.trim()).filter(Boolean);
-    const title = stripMarkdownPlain(titleParts[0] || '');
-    const name = stripMarkdownPlain(titleParts[1] || '');
-    const origFn = stripMarkdownPlain(fnCell);
-    const codeLines = codeCell
-      .split(/<br\s*\/?>/i)
-      .map(s => stripMarkdownPlain(s))
-      .filter(Boolean);
-    const noteClean = stripMarkdownPlain(noteCell.replace(/<br\s*\/?>\s*签名：[\s\S]*$/i, ''));
-    const modeMatch = noteCell.match(/\*\*([^*]+)\*\*/);
-    const mode = modeMatch ? modeMatch[1].trim() : '';
-    rows.push({
-      num: Number(num),
-      group: currentGroup,
-      title,
-      name,
-      origFn,
-      code: codeLines.join('\n'),
-      io: stripMarkdownPlain(ioCell),
-      mode,
-      note: noteClean,
-    });
-  }
-
-  const groups = [...new Set(rows.map(r => r.group))];
-  const modes = [...new Set(rows.map(r => r.mode).filter(Boolean))];
-  const toc = [
-    { depth: 2, id: 'usage', text: '查阅与迁移约定' },
-    { depth: 2, id: 'catalog', text: `全部 ${rows.length} 条指令对照` },
-  ];
-
-  const rowsHtml = rows.map(item => {
-    const searchStr = `${item.group} ${item.title} ${item.name} ${item.origFn} ${item.code} ${item.mode} ${item.note}`;
-    const codeHtml = item.code
-      .split('\n')
-      .map(line => `<code>${escapeHtml(line)}</code>`)
-      .join('<br>');
-    return `<tr data-filter-row data-search="${escapeHtml(searchStr)}" data-method="${escapeHtml(item.group)}" data-mutating="${escapeHtml(item.mode)}">
-      <td><span class="nav-badge">${escapeHtml(item.group)}</span></td>
-      <td><strong>${escapeHtml(item.title)}</strong>${item.name ? `<br><code>${escapeHtml(item.name)}</code>` : ''}</td>
-      <td>${codeHtml}</td>
-      <td>${escapeHtml(item.note)}</td>
-    </tr>`;
-  }).join('\n');
-
-  const groupOptions = groups
-    .map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`)
-    .join('');
-  const modeOptions = modes
-    .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
-    .join('');
-
-  const html = `
-<div class="callout">
-  <div class="callout-title">完整离线对照（${rows.length} 项 · ${groups.length} 组）</div>
-  <p>本页自动提取自仓库文档 <a href="${REPO_URL}/blob/main/${escapeHtml(relPath)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(relPath)}</code></a>。完整附录与 444 条公开 SDK 签名请查看源码文档或已安装 Skill 中的参考文件。</p>
-</div>
-
-<h2 id="usage">查阅与迁移约定<a class="heading-anchor" href="#usage" aria-label="锚点">#</a></h2>
-<ul>
-  <li>按原可视化指令 <code>name</code>（如 <code>web.get</code>）、中文标题或 <code>xbot.*</code> 写法实时检索。</li>
-  <li><code>**options</code> 为需展开核对的占位参数，迁移到 CodeFlow 时需替换为具体公开签名参数，不直接透传旧字典。</li>
-  <li>标为“待补接口”或“生成期”的条目请保留原指令或核对当前客户端实际 SDK 签名，不猜造方法名。</li>
-</ul>
-
-<h2 id="catalog">全部 ${rows.length} 条指令对照<a class="heading-anchor" href="#catalog" aria-label="锚点">#</a></h2>
-<div class="filter-bar">
-  <input id="catalogSearch" class="filter-input" type="search" placeholder="搜索指令中文名、name（如 web.get）、xbot Python 写法或备注..." aria-label="筛选可视化指令">
-  <select id="catalogMethod" class="filter-select" aria-label="按分组筛选">
-    <option value="">全部分组（${groups.length}）</option>
-    ${groupOptions}
-  </select>
-  <select id="catalogType" class="filter-select" aria-label="按迁移方式筛选">
-    <option value="">全部方式</option>
-    ${modeOptions}
-  </select>
-  <span id="catalogCount" class="filter-count"></span>
-</div>
-
-<div class="table-wrap">
-  <table>
-    <thead>
-      <tr>
-        <th>分组</th>
-        <th>指令名称 / name</th>
-        <th>xbot / Python 写法</th>
-        <th>方式与差异</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rowsHtml}
-    </tbody>
-  </table>
-</div>
-`;
-
-  const sections = groups.map(group => {
-    const inGroup = rows.filter(r => r.group === group);
-    return {
-      heading: `Flow 转 Code · ${group}`,
-      id: 'catalog',
-      text: inGroup.map(r => `${r.title} ${r.name} ${r.code}`).join(' '),
-    };
-  });
-  return { html, toc, sections };
-}
-
 function renderHomePage(pkg, pagesCount, oapiCount) {
   const agentPrompt = [
     '请使用 xbot-cli 帮我操作影刀 RPA。步骤：',
@@ -754,8 +620,8 @@ function renderHomePage(pkg, pagesCount, oapiCount) {
   <p class="hero-lead">${escapeHtml(pkg.description)}</p>
   <div class="hero-cta-row">
     <a class="btn-primary" href="getting-started.html">快速上手 →</a>
-    <a class="btn-secondary" href="cli-reference.html">浏览 CLI 参考</a>
-    <a class="btn-secondary" href="skill-cli-doc.html">查看内置 Skill</a>
+    <a class="btn-secondary" href="cli-reference.html">CLI 使用手册</a>
+    <a class="btn-secondary" href="oapi-reference.html">Open API 目录</a>
     <a class="btn-secondary" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
   </div>
 
@@ -794,10 +660,10 @@ xbot-cli install --skills --json</code></pre>
     <h3>企业开放平台 Open API</h3>
     <p>可选企业云端通道，DPAPI 加密保存 AccessKey 与自动刷新 Token，覆盖应用、机器人、任务调度、日志、队列与文件上传。</p>
   </a>
-  <a class="feature-card" href="skill-cli-doc.html">
+  <a class="feature-card" href="cli-reference.html#2-一键接入-ai-agent安装内置-skill">
     <span class="feature-tag">install --skills</span>
-    <h3>三份内置 Agent Skill</h3>
-    <p>内置 <code>xbot-cli-doc</code>、<code>xbot-activity-dev</code>、<code>xbot-activity-fix</code>，明确 CLI 用法、开发规范与维护流程，助力任意 AI Agent 零摩擦接入。</p>
+    <h3>一键接入 AI Agent</h3>
+    <p>运行 <code>xbot-cli install --skills</code> 即可安装三份内置 Agent Skill，让 Codex、Claude Code、Cursor 等任意 Agent 零摩擦接入。</p>
   </a>
 </div>
 
@@ -877,70 +743,6 @@ function buildNavItems() {
       desc: '影刀企业开放平台 44 个 API 的离线索引、路径与鉴权说明',
       source: 'docs/platform-api-reference.json',
       type: 'oapi',
-    },
-    {
-      group: '使用指南',
-      slug: 'flow-to-code',
-      title: 'Flow 转 xbot Python 速查',
-      desc: '416 条可视化指令与 xbot Python SDK 对照速查索引',
-      source: findFlowToCodeSource(),
-      type: 'flow-to-code',
-    },
-    {
-      group: '内置 Agent Skill',
-      slug: 'skill-cli-doc',
-      title: 'xbot-cli-doc 手册',
-      desc: 'CLI 能力发现、输出契约、职责边界与安全操作规则',
-      source: 'skills/xbot-cli-doc/SKILL.md',
-      type: 'markdown',
-    },
-    {
-      group: '内置 Agent Skill',
-      slug: 'skill-operations',
-      title: 'CLI 操作参考',
-      desc: '应用源码、参数、运行恢复、Web、Windows 与 MCP 实操命令',
-      source: 'skills/xbot-cli-doc/references/operations.md',
-      type: 'markdown',
-    },
-    {
-      group: '内置 Agent Skill',
-      slug: 'skill-activity-dev',
-      title: 'xbot-activity-dev 开发规范',
-      desc: '影刀指令 / 指令集 D1–D7 开发任务清单、参数与验收规范',
-      source: 'skills/xbot-activity-dev/SKILL.md',
-      type: 'markdown',
-    },
-    {
-      group: '内置 Agent Skill',
-      slug: 'skill-metadata',
-      title: '指令文案、开关与分组元数据',
-      desc: '四层元数据配置定位、修改流程与离线漂移校验规则',
-      source: 'skills/xbot-activity-dev/references/metadata.md',
-      type: 'markdown',
-    },
-    {
-      group: '内置 Agent Skill',
-      slug: 'skill-activity-fix',
-      title: 'xbot-activity-fix 维护规范',
-      desc: '已有指令 F1–F7 故障排查、最小修复与恢复验证流程',
-      source: 'skills/xbot-activity-fix/SKILL.md',
-      type: 'markdown',
-    },
-    {
-      group: '内置 Agent Skill',
-      slug: 'skill-web-repair',
-      title: 'Web 定位维护',
-      desc: '网页 XPath / Selector 失效诊断、兼容策略与元素维护规则',
-      source: 'skills/xbot-activity-fix/references/web-repair.md',
-      type: 'markdown',
-    },
-    {
-      group: '内置 Agent Skill',
-      slug: 'skill-windows-repair',
-      title: 'Windows 定位维护',
-      desc: 'Windows UIA 元素树激活、快照诊断与控件兼容修复规则',
-      source: 'skills/xbot-activity-fix/references/windows-repair.md',
-      type: 'markdown',
     },
     {
       group: '版本与维护',
@@ -1146,11 +948,6 @@ function buildDocs(outDir = DEFAULT_OUT) {
       }];
     } else if (page.type === 'oapi') {
       const rendered = renderOapiPage(oapiEndpoints);
-      bodyHtml = rendered.html;
-      toc = rendered.toc;
-      sections = rendered.sections;
-    } else if (page.type === 'flow-to-code') {
-      const rendered = renderFlowToCodePage(page.source);
       bodyHtml = rendered.html;
       toc = rendered.toc;
       sections = rendered.sections;

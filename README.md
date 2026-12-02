@@ -147,7 +147,7 @@ xbot-cli oapi job logs <jobUuid> --json
 
 ## 文档
 
-- [在线帮助文档（GitHub Pages）](https://wn0x00.github.io/xbot-cli/)：带全文搜索、目录导航、Open API 与 Flow 转 Python 速查的完整在线文档
+- [在线帮助文档（GitHub Pages）](https://wn0x00.github.io/xbot-cli/)：带全文搜索、目录导航与 Open API 速查的完整在线文档
 - [CLI 使用手册](docs/cli-reference.md)：安装升级、AI Agent 接入、应用/流程/依赖/Web/Windows/OAPI 常用命令与退出码速查
 - [流程参数使用指南](docs/flow-parameters.md)：类型查询、批量增改删 JSON 示例、默认值与 6.3/6.4 兼容差异
 - [Windows 控件树激活指南](docs/windows-native-components.md)：企微内置适配、影刀原生激活与支持边界
