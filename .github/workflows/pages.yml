@@ -11,7 +11,7 @@ on:
       - 'package.json'
       - 'docs/**'
       - 'site/**'
-      - 'src/oapi.rs'
+      - 'src/oapi/mod.rs'
       - 'scripts/build-docs.cjs'
       - '.github/workflows/pages.yml'
   workflow_dispatch:

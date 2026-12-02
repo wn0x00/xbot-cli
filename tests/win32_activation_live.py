@@ -19,7 +19,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 EXE = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "target/debug/xbot-cli.exe"
-WORKER = (ROOT / "src/win32_activate.ps1").read_text(encoding="utf-8")
+WORKER = (ROOT / "src/win32/assets/activate.ps1").read_text(encoding="utf-8")
 
 
 def worker(powershell, request):

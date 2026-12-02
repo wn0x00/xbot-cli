@@ -457,7 +457,7 @@ function parseList(lines, startIndex, resolveLink, currentSection) {
 }
 
 function loadOapiEndpoints() {
-  const oapiRsPath = join(ROOT, 'src', 'oapi.rs');
+  const oapiRsPath = join(ROOT, 'src', 'oapi', 'mod.rs');
   const catalogPath = join(ROOT, 'docs', 'platform-api-reference.json');
   if (!existsSync(oapiRsPath) || !existsSync(catalogPath)) return [];
   const oapiRs = readFileSync(oapiRsPath, 'utf8');
