@@ -10,7 +10,6 @@ on:
       - 'CONTRIBUTING.md'
       - 'package.json'
       - 'docs/**'
-      - 'skills/**'
       - 'site/**'
       - 'src/oapi.rs'
       - 'scripts/build-docs.cjs'
