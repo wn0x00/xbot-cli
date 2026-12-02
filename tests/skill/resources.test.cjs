@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '../../skills');
-const names = ['xbot-cli-doc', 'xbot-activity-dev', 'xbot-activity-fix'];
+const names = ['xbot-cli', 'xbot-activity-dev', 'xbot-activity-fix'];
 
 function files(directory) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
@@ -15,8 +15,11 @@ function files(directory) {
   });
 }
 
-test('active Skill directory contains exactly the three installable bundles', () => {
+test('active Skill directory contains exactly the three installable bundles without agents directories', () => {
   assert.deepEqual(fs.readdirSync(root).sort(), [...names].sort());
+  for (const name of names) {
+    assert.equal(fs.existsSync(path.join(root, name, 'agents')), false, `${name} must not contain agents/`);
+  }
 });
 
 test('bundled Skills keep local references and anchors within the installed set', () => {

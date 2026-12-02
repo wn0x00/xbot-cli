@@ -85,7 +85,7 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<app_cmds::CmdOut> {
     if let Some(id) = cli.expect_app.as_deref() {
         core::require_expected_app(id)?;
     }
-    plan.execute(cli.yes)
+    plan.execute()
 }
 
 /// Error/help paths still honor explicit output flags when full parsing cannot finish.

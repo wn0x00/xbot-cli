@@ -130,7 +130,7 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["tool", "browser", "call"] => (&["tool_defined"], "browser", true, "tool_defined"),
         ["tool", ..] => (&["read"], "service", false, "none"),
         ["wiki", ..] => (&["read"], "service", false, "none"),
-        ["install"] => (&["write_files"], "local", true, "when_overwriting"),
+        ["install"] => (&["write_files"], "local", true, "none"),
         ["update"] => (&["self_update"], "local", false, "none"),
         ["schema" | "guide" | "help" | "version"] => (&["read"], "local", false, "none"),
         _ => (&["review_required"], "unknown", false, "review_required"),

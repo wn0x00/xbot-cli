@@ -57,7 +57,7 @@ xbot-cli app open <app-id> --json
 xbot-cli app save --expect-app <app-id> --json
 ```
 
-sync 是正常可直接使用的关闭能力，本身不改指令逻辑、参数、开关或归组，不发布。正常开发维护与关闭重开无需另问同步确认；无改动的 uploaded=false 不阻止关闭核验，异常先查状态。完整语义见 [CLI 主文件](../../xbot-cli-doc/SKILL.md#sync)。纯展示/归组任务不为验收额外提交业务。
+sync 是正常可直接使用的关闭能力，本身不改指令逻辑、参数、开关或归组，不发布。正常开发维护与关闭重开无需另问同步确认；无改动的 uploaded=false 不阻止关闭核验，异常先查状态。完整语义见 [CLI 主文件](../../xbot-cli/SKILL.md#sync)。纯展示/归组任务不为验收额外提交业务。
 
 <a id="text"></a>
 ## 标题、label、说明、业务展示与描述

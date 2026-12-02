@@ -8,10 +8,10 @@ use serde_json::{json, Value};
 use crate::app_cmds::CmdOut;
 use crate::core::{BackendError, Res};
 
-const CLI_DOC: &str = include_str!("../skills/xbot-cli-doc/SKILL.md");
+const CLI_DOC: &str = include_str!("../skills/xbot-cli/SKILL.md");
 const ACTIVITY_DEV: &str = include_str!("../skills/xbot-activity-dev/SKILL.md");
 const ACTIVITY_FIX: &str = include_str!("../skills/xbot-activity-fix/SKILL.md");
-const OPERATIONS: &str = include_str!("../skills/xbot-cli-doc/references/operations.md");
+const OPERATIONS: &str = include_str!("../skills/xbot-cli/references/operations.md");
 const METADATA: &str = include_str!("../skills/xbot-activity-dev/references/metadata.md");
 const WEB_REPAIR: &str = include_str!("../skills/xbot-activity-fix/references/web-repair.md");
 const WINDOWS_REPAIR: &str =
@@ -84,137 +84,141 @@ pub fn cmd_guide(topic: Option<&str>) -> Res<CmdOut> {
     Ok((json!({"topics": topics}), vec![]))
 }
 
-struct PendingWrite {
+struct PendingBundle {
     target: PathBuf,
-    temp: PathBuf,
+    stage: PathBuf,
     backup: Option<PathBuf>,
     touched: bool,
 }
 
-fn rollback(writes: &mut [PendingWrite]) {
-    for write in writes.iter_mut().rev() {
-        if write.temp.exists() {
-            let _ = fs::remove_file(&write.temp);
+fn remove_path(path: &Path) {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {
+            let _ = fs::remove_dir_all(path);
         }
-        if !write.touched {
+        Ok(_) => {
+            let _ = fs::remove_file(path);
+        }
+        Err(_) => {}
+    }
+}
+
+fn rollback(bundles: &mut [PendingBundle]) {
+    for bundle in bundles.iter_mut().rev() {
+        remove_path(&bundle.stage);
+        if !bundle.touched {
             continue;
         }
-        if write.target.exists() {
-            let _ = fs::remove_file(&write.target);
-        }
-        if let Some(backup) = write.backup.take() {
-            let _ = fs::rename(backup, &write.target);
+        remove_path(&bundle.target);
+        if let Some(backup) = bundle.backup.take() {
+            let _ = fs::rename(backup, &bundle.target);
         }
     }
 }
 
-fn install_atomically(files: &[(PathBuf, &str)], fail_at: Option<usize>) -> Res<()> {
+fn install_bundles_atomically(
+    root: &Path,
+    bundles: &[(&str, Vec<(&str, &str)>)],
+    fail_at: Option<usize>,
+) -> Res<()> {
+    fs::create_dir_all(root)
+        .map_err(|error| BackendError::new("FILE_WRITE", format!("{}: {error}", root.display())))?;
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let mut writes = Vec::new();
-    for (index, (target, content)) in files.iter().enumerate() {
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent).map_err(|error| {
-                rollback(&mut writes);
-                BackendError::new("FILE_WRITE", format!("{}: {error}", parent.display()))
-            })?;
-        }
-        let name = target.file_name().unwrap_or_default().to_string_lossy();
-        let temp = target.with_file_name(format!(
-            ".{name}.xbot-{}-{nonce}-{index}.tmp",
+    let mut pending = Vec::new();
+    for (index, (name, files)) in bundles.iter().enumerate() {
+        let target = root.join(name);
+        let stage = root.join(format!(
+            ".{name}.xbot-{}-{nonce}-{index}.stage",
             std::process::id()
         ));
-        writes.push(PendingWrite {
-            target: target.clone(),
-            temp: temp.clone(),
+        pending.push(PendingBundle {
+            target,
+            stage: stage.clone(),
             backup: None,
             touched: false,
         });
-        fs::write(&temp, content).map_err(|error| {
-            rollback(&mut writes);
-            BackendError::new("FILE_WRITE", format!("{}: {error}", temp.display()))
-        })?;
+        let staged = (|| -> Res<()> {
+            fs::create_dir_all(&stage).map_err(|error| {
+                BackendError::new("FILE_WRITE", format!("{}: {error}", stage.display()))
+            })?;
+            for (rel, content) in files {
+                let dest = stage.join(rel);
+                if let Some(parent) = dest.parent() {
+                    fs::create_dir_all(parent).map_err(|error| {
+                        BackendError::new("FILE_WRITE", format!("{}: {error}", parent.display()))
+                    })?;
+                }
+                fs::write(&dest, content).map_err(|error| {
+                    BackendError::new("FILE_WRITE", format!("{}: {error}", dest.display()))
+                })?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = staged {
+            rollback(&mut pending);
+            return Err(error);
+        }
     }
-    for index in 0..writes.len() {
+    for index in 0..pending.len() {
         if fail_at == Some(index) {
-            rollback(&mut writes);
+            rollback(&mut pending);
             return Err(BackendError::new("FILE_WRITE", "模拟提交失败"));
         }
-        let name = writes[index]
-            .target
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy();
-        let backup = writes[index].target.with_file_name(format!(
+        let name = bundles[index].0;
+        let backup = root.join(format!(
             ".{name}.xbot-{}-{nonce}-{index}.bak",
             std::process::id()
         ));
         let result = (|| -> Res<()> {
-            if writes[index].target.exists() {
-                fs::rename(&writes[index].target, &backup).map_err(|error| {
+            if fs::symlink_metadata(&pending[index].target).is_ok() {
+                fs::rename(&pending[index].target, &backup).map_err(|error| {
                     BackendError::new("FILE_WRITE", format!("备份失败: {error}"))
                 })?;
-                writes[index].backup = Some(backup);
+                pending[index].backup = Some(backup);
             }
-            writes[index].touched = true;
-            fs::rename(&writes[index].temp, &writes[index].target)
+            pending[index].touched = true;
+            fs::rename(&pending[index].stage, &pending[index].target)
                 .map_err(|error| BackendError::new("FILE_WRITE", format!("替换失败: {error}")))?;
             Ok(())
         })();
         if let Err(error) = result {
-            rollback(&mut writes);
+            rollback(&mut pending);
             return Err(error);
         }
     }
-    for write in &writes {
-        if let Some(backup) = &write.backup {
-            let _ = fs::remove_file(backup);
+    for bundle in &pending {
+        if let Some(backup) = &bundle.backup {
+            remove_path(backup);
         }
     }
     Ok(())
 }
 
-pub fn install_skills(global: bool, overwrite: bool) -> Res<CmdOut> {
+pub fn install_skills(global: bool) -> Res<CmdOut> {
     let base = if global {
         home_dir()?
     } else {
         std::env::current_dir().map_err(|e| BackendError::new("INTERNAL", e.to_string()))?
     };
     let root = base.join(".agents").join("skills");
-    let bundles = [
-        ("xbot-cli-doc", cli_doc_files(&root.join("xbot-cli-doc"))),
-        (
-            "xbot-activity-dev",
-            activity_dev_files(&root.join("xbot-activity-dev")),
-        ),
-        (
-            "xbot-activity-fix",
-            activity_fix_files(&root.join("xbot-activity-fix")),
-        ),
+    let bundles: [(&str, Vec<(&str, &str)>); 3] = [
+        ("xbot-cli", cli_doc_files()),
+        ("xbot-activity-dev", activity_dev_files()),
+        ("xbot-activity-fix", activity_fix_files()),
     ];
-    let files: Vec<(PathBuf, &str)> = bundles
-        .iter()
-        .flat_map(|(_, files)| files.iter().map(|(path, content)| (path.clone(), *content)))
-        .collect();
-    for (path, content) in &files {
-        if path.exists() && fs::read_to_string(path).ok().as_deref() != Some(*content) && !overwrite
-        {
-            return Err(BackendError::new(
-                "SKILL_CONFLICT",
-                format!("Skill 文件已被修改: {}", path.display()),
-            )
-            .with_data(json!({"path": path, "risk": "overwrite-local-file"}))
-            .with_hint("确认覆盖后,在原命令末尾追加 --yes"));
-        }
-    }
-    let backups = install_with_legacy_backup(&root, &files, None)?;
+    let backups = install_with_legacy_backup(&root, &bundles, None)?;
     let skills: Vec<Value> = bundles
         .iter()
         .map(|(name, files)| {
-            let paths: Vec<Value> = files.iter().map(|(path, _)| json!(path)).collect();
-            json!({"name": name, "path": root.join(name), "files": paths})
+            let bundle_root = root.join(name);
+            let paths: Vec<Value> = files
+                .iter()
+                .map(|(rel, _)| json!(bundle_root.join(rel)))
+                .collect();
+            json!({"name": name, "path": bundle_root, "files": paths})
         })
         .collect();
     // Keep the single-skill response shape; it now identifies the first bundle.
@@ -232,11 +236,11 @@ pub fn install_skills(global: bool, overwrite: bool) -> Res<CmdOut> {
 
 fn install_with_legacy_backup(
     root: &Path,
-    files: &[(PathBuf, &str)],
+    bundles: &[(&str, Vec<(&str, &str)>)],
     fail_at: Option<usize>,
 ) -> Res<Vec<Value>> {
     let mut legacy = Vec::new();
-    for name in ["xbot-app-dev", "xbot-development-standards"] {
+    for name in ["xbot-app-dev", "xbot-development-standards", "xbot-cli-doc"] {
         let path = root.join(name);
         match fs::symlink_metadata(&path) {
             Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {
@@ -258,7 +262,7 @@ fn install_with_legacy_backup(
         }
     }
     if legacy.is_empty() {
-        install_atomically(files, fail_at)?;
+        install_bundles_atomically(root, bundles, fail_at)?;
         return Ok(vec![]);
     }
     let nonce = std::time::SystemTime::now()
@@ -285,7 +289,7 @@ fn install_with_legacy_backup(
             })?;
             moved.push((source, target));
         }
-        install_atomically(files, fail_at)
+        install_bundles_atomically(root, bundles, fail_at)
     })();
     if let Err(error) = result {
         let mut pending = Vec::new();
@@ -305,160 +309,145 @@ fn install_with_legacy_backup(
         .collect())
 }
 
-fn cli_doc_files(root: &Path) -> Vec<(PathBuf, &'static str)> {
+fn cli_doc_files() -> Vec<(&'static str, &'static str)> {
     vec![
         (
-            root.join("agents/openai.yaml"),
-            include_str!("../skills/xbot-cli-doc/agents/openai.yaml"),
+            "references/operations.md",
+            include_str!("../skills/xbot-cli/references/operations.md"),
         ),
-        (
-            root.join("references/operations.md"),
-            include_str!("../skills/xbot-cli-doc/references/operations.md"),
-        ),
-        (
-            root.join("SKILL.md"),
-            include_str!("../skills/xbot-cli-doc/SKILL.md"),
-        ),
+        ("SKILL.md", include_str!("../skills/xbot-cli/SKILL.md")),
     ]
 }
 
-fn activity_dev_files(root: &Path) -> Vec<(PathBuf, &'static str)> {
+fn activity_dev_files() -> Vec<(&'static str, &'static str)> {
     vec![
         (
-            root.join("agents/openai.yaml"),
-            include_str!("../skills/xbot-activity-dev/agents/openai.yaml"),
-        ),
-        (
-            root.join("assets/activity-entry.py"),
+            "assets/activity-entry.py",
             include_str!("../skills/xbot-activity-dev/assets/activity-entry.py"),
         ),
         (
-            root.join("assets/activity-test.py"),
+            "assets/activity-test.py",
             include_str!("../skills/xbot-activity-dev/assets/activity-test.py"),
         ),
         (
-            root.join("assets/flow-params.example.json"),
+            "assets/flow-params.example.json",
             include_str!("../skills/xbot-activity-dev/assets/flow-params.example.json"),
         ),
         (
-            root.join("assets/metadata-policy.example.json"),
+            "assets/metadata-policy.example.json",
             include_str!("../skills/xbot-activity-dev/assets/metadata-policy.example.json"),
         ),
         (
-            root.join("references/metadata.md"),
+            "references/metadata.md",
             include_str!("../skills/xbot-activity-dev/references/metadata.md"),
         ),
         (
-            root.join("references/xbot-visual-to-xbot.md"),
+            "references/xbot-visual-to-xbot.md",
             include_str!("../skills/xbot-activity-dev/references/xbot-visual-to-xbot.md"),
         ),
         (
-            root.join("scripts/check_metadata.py"),
+            "scripts/check_metadata.py",
             include_str!("../skills/xbot-activity-dev/scripts/check_metadata.py"),
         ),
         (
-            root.join("scripts/test_check_metadata.py"),
+            "scripts/test_check_metadata.py",
             include_str!("../skills/xbot-activity-dev/scripts/test_check_metadata.py"),
         ),
         (
-            root.join("SKILL.md"),
+            "SKILL.md",
             include_str!("../skills/xbot-activity-dev/SKILL.md"),
         ),
     ]
 }
 
-fn activity_fix_files(root: &Path) -> Vec<(PathBuf, &'static str)> {
+fn activity_fix_files() -> Vec<(&'static str, &'static str)> {
     vec![
         (
-            root.join("agents/openai.yaml"),
-            include_str!("../skills/xbot-activity-fix/agents/openai.yaml"),
-        ),
-        (
-            root.join("assets/acceptance-case.json"),
+            "assets/acceptance-case.json",
             include_str!("../skills/xbot-activity-fix/assets/acceptance-case.json"),
         ),
         (
-            root.join("assets/collection-analysis.json"),
+            "assets/collection-analysis.json",
             include_str!("../skills/xbot-activity-fix/assets/collection-analysis.json"),
         ),
         (
-            root.join("assets/locator-registry.json"),
+            "assets/locator-registry.json",
             include_str!("../skills/xbot-activity-fix/assets/locator-registry.json"),
         ),
         (
-            root.join("assets/repair-contract.json"),
+            "assets/repair-contract.json",
             include_str!("../skills/xbot-activity-fix/assets/repair-contract.json"),
         ),
         (
-            root.join("assets/repair-plan.json"),
+            "assets/repair-plan.json",
             include_str!("../skills/xbot-activity-fix/assets/repair-plan.json"),
         ),
         (
-            root.join("assets/usage-analysis.json"),
+            "assets/usage-analysis.json",
             include_str!("../skills/xbot-activity-fix/assets/usage-analysis.json"),
         ),
         (
-            root.join("references/web-repair.md"),
+            "references/web-repair.md",
             include_str!("../skills/xbot-activity-fix/references/web-repair.md"),
         ),
         (
-            root.join("references/windows-repair.md"),
+            "references/windows-repair.md",
             include_str!("../skills/xbot-activity-fix/references/windows-repair.md"),
         ),
         (
-            root.join("scripts/collection-compat.py"),
+            "scripts/collection-compat.py",
             include_str!("../skills/xbot-activity-fix/scripts/collection-compat.py"),
         ),
         (
-            root.join("scripts/locator/guarded-core.js"),
+            "scripts/locator/guarded-core.js",
             include_str!("../skills/xbot-activity-fix/scripts/locator/guarded-core.js"),
         ),
         (
-            root.join("scripts/locator/hybrid-core.js"),
+            "scripts/locator/hybrid-core.js",
             include_str!("../skills/xbot-activity-fix/scripts/locator/hybrid-core.js"),
         ),
         (
-            root.join("scripts/locator/robula-adapter.js"),
+            "scripts/locator/robula-adapter.js",
             include_str!("../skills/xbot-activity-fix/scripts/locator/robula-adapter.js"),
         ),
         (
-            root.join("scripts/locator/usage-ast.py"),
+            "scripts/locator/usage-ast.py",
             include_str!("../skills/xbot-activity-fix/scripts/locator/usage-ast.py"),
         ),
         (
-            root.join("scripts/locator/weighted.js"),
+            "scripts/locator/weighted.js",
             include_str!("../skills/xbot-activity-fix/scripts/locator/weighted.js"),
         ),
         (
-            root.join("scripts/locator-repair.cjs"),
+            "scripts/locator-repair.cjs",
             include_str!("../skills/xbot-activity-fix/scripts/locator-repair.cjs"),
         ),
         (
-            root.join("scripts/locator-usage.cjs"),
+            "scripts/locator-usage.cjs",
             include_str!("../skills/xbot-activity-fix/scripts/locator-usage.cjs"),
         ),
         (
-            root.join("scripts/win32/actions.py"),
+            "scripts/win32/actions.py",
             include_str!("../skills/xbot-activity-fix/scripts/win32/actions.py"),
         ),
         (
-            root.join("scripts/win32/locator.cjs"),
+            "scripts/win32/locator.cjs",
             include_str!("../skills/xbot-activity-fix/scripts/win32/locator.cjs"),
         ),
         (
-            root.join("scripts/win32/run_uia.py"),
+            "scripts/win32/run_uia.py",
             include_str!("../skills/xbot-activity-fix/scripts/win32/run_uia.py"),
         ),
         (
-            root.join("scripts/win32/snapshot.py"),
+            "scripts/win32/snapshot.py",
             include_str!("../skills/xbot-activity-fix/scripts/win32/snapshot.py"),
         ),
         (
-            root.join("scripts/win32/uia_runtime.py"),
+            "scripts/win32/uia_runtime.py",
             include_str!("../skills/xbot-activity-fix/scripts/win32/uia_runtime.py"),
         ),
         (
-            root.join("SKILL.md"),
+            "SKILL.md",
             include_str!("../skills/xbot-activity-fix/SKILL.md"),
         ),
     ]
@@ -477,7 +466,7 @@ mod tests {
 
     #[test]
     #[cfg(windows)]
-    fn failed_file_backup_does_not_delete_the_original() {
+    fn failed_bundle_backup_does_not_delete_the_original() {
         use std::os::windows::fs::OpenOptionsExt;
 
         let root = std::env::temp_dir().join(format!(
@@ -488,15 +477,17 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
-        fs::create_dir(&root).unwrap();
-        let target = root.join("SKILL.md");
+        let target_dir = root.join("xbot-cli");
+        fs::create_dir_all(&target_dir).unwrap();
+        let target = target_dir.join("SKILL.md");
         fs::write(&target, "original").unwrap();
         let locked = fs::OpenOptions::new()
             .read(true)
             .share_mode(0)
             .open(&target)
             .unwrap();
-        install_atomically(&[(target.clone(), "replacement")], None).unwrap_err();
+        let bundles = [("xbot-cli", vec![("SKILL.md", "replacement")])];
+        install_bundles_atomically(&root, &bundles, None).unwrap_err();
         drop(locked);
         assert_eq!(fs::read_to_string(&target).unwrap(), "original");
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
@@ -514,19 +505,19 @@ mod tests {
                 .as_nanos()
         ));
         let skills = root.join(".agents/skills");
-        for name in ["xbot-app-dev", "xbot-development-standards"] {
+        for name in ["xbot-app-dev", "xbot-development-standards", "xbot-cli-doc"] {
             fs::create_dir_all(skills.join(name)).unwrap();
             fs::write(skills.join(name).join("SKILL.md"), name).unwrap();
         }
-        let files = vec![(skills.join("xbot-cli-doc/SKILL.md"), "new")];
-        install_with_legacy_backup(&skills, &files, Some(0)).unwrap_err();
-        for name in ["xbot-app-dev", "xbot-development-standards"] {
+        let bundles = [("xbot-cli", vec![("SKILL.md", "new")])];
+        install_with_legacy_backup(&skills, &bundles, Some(0)).unwrap_err();
+        for name in ["xbot-app-dev", "xbot-development-standards", "xbot-cli-doc"] {
             assert_eq!(
                 fs::read_to_string(skills.join(name).join("SKILL.md")).unwrap(),
                 name
             );
         }
-        assert!(!files[0].0.exists());
+        assert!(!skills.join("xbot-cli").exists());
         assert_eq!(
             fs::read_dir(root.join(".agents/skill-backups"))
                 .unwrap()
@@ -537,7 +528,7 @@ mod tests {
     }
 
     #[test]
-    fn skill_file_commit_rolls_back_without_touching_uncommitted_targets() {
+    fn skill_bundle_commit_rolls_back_and_cleans_stale_files_on_overwrite() {
         let root = std::env::temp_dir().join(format!(
             "xbot-skill-atomic-{}-{}",
             std::process::id(),
@@ -547,22 +538,33 @@ mod tests {
                 .as_nanos()
         ));
         fs::create_dir(&root).unwrap();
-        let files = vec![
-            (root.join("a.md"), "new-a"),
-            (root.join("b.md"), "new-b"),
-            (root.join("c.md"), "new-c"),
-        ];
-        for (path, name) in [("a.md", "old-a"), ("b.md", "old-b"), ("c.md", "old-c")] {
-            fs::write(root.join(path), name).unwrap();
+        for (bundle, content) in [("a", "old-a"), ("b", "old-b"), ("c", "old-c")] {
+            fs::create_dir_all(root.join(bundle).join("agents")).unwrap();
+            fs::write(root.join(bundle).join("SKILL.md"), content).unwrap();
+            fs::write(root.join(bundle).join("agents/openai.yaml"), "stale").unwrap();
         }
-        install_atomically(&files, Some(1)).unwrap_err();
-        for (path, expected) in [("a.md", "old-a"), ("b.md", "old-b"), ("c.md", "old-c")] {
-            assert_eq!(fs::read_to_string(root.join(path)).unwrap(), expected);
+        let bundles = [
+            ("a", vec![("SKILL.md", "new-a")]),
+            ("b", vec![("SKILL.md", "new-b")]),
+            ("c", vec![("SKILL.md", "new-c")]),
+        ];
+        install_bundles_atomically(&root, &bundles, Some(1)).unwrap_err();
+        for (bundle, expected) in [("a", "old-a"), ("b", "old-b"), ("c", "old-c")] {
+            assert_eq!(
+                fs::read_to_string(root.join(bundle).join("SKILL.md")).unwrap(),
+                expected
+            );
+            assert!(root.join(bundle).join("agents/openai.yaml").exists());
         }
         assert_eq!(fs::read_dir(&root).unwrap().count(), 3);
-        install_atomically(&files, None).unwrap();
-        for (path, expected) in [("a.md", "new-a"), ("b.md", "new-b"), ("c.md", "new-c")] {
-            assert_eq!(fs::read_to_string(root.join(path)).unwrap(), expected);
+
+        install_bundles_atomically(&root, &bundles, None).unwrap();
+        for (bundle, expected) in [("a", "new-a"), ("b", "new-b"), ("c", "new-c")] {
+            assert_eq!(
+                fs::read_to_string(root.join(bundle).join("SKILL.md")).unwrap(),
+                expected
+            );
+            assert!(!root.join(bundle).join("agents").exists());
         }
         assert_eq!(fs::read_dir(&root).unwrap().count(), 3);
         fs::remove_dir_all(root).unwrap();

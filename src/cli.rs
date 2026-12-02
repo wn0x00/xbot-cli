@@ -10,7 +10,7 @@ pub(crate) const MAX_TIMEOUT_SECS: u64 = 86_400;
     version,
     disable_help_subcommand = true,
     about = "影刀 RPA CLI：应用与指令集开发维护、流程运行和 Web/Windows 自动化",
-    long_about = "面向 AI Agent 的影刀（ShadowBot）RPA 命令行工具。\n支持应用与指令集开发维护、流程运行、Web/Windows 自动化，提供 JSON 输出、help/schema 和离线指南。\n内置 xbot-cli-doc、xbot-activity-dev、xbot-activity-fix 三份 Skill，分别负责 CLI 用法、指令开发和指令维护。",
+    long_about = "面向 AI Agent 的影刀（ShadowBot）RPA 命令行工具。\n支持应用与指令集开发维护、流程运行、Web/Windows 自动化，提供 JSON 输出、help/schema 和离线指南。\n内置 xbot-cli、xbot-activity-dev、xbot-activity-fix 三份 Skill，分别负责 CLI 用法、指令开发和指令维护。",
     after_help = "示例:\n  xbot-cli status\n  xbot-cli app open <app-id>\n  xbot-cli flow verify <flow-id>\n  xbot-cli schema flow verify\n  xbot-cli install --skills --json\n  xbot-cli guide cli-doc"
 )]
 pub(crate) struct Cli {
@@ -25,7 +25,7 @@ pub(crate) struct Cli {
     /// 只预览副作用,不调用后端写入
     #[arg(long, global = true)]
     pub dry_run: bool,
-    /// 明确确认高风险操作或覆盖已有 Skill
+    /// 明确确认高风险操作
     #[arg(long, global = true)]
     pub yes: bool,
     /// 断言当前 Studio 应用 ID;不匹配时不执行
@@ -88,7 +88,7 @@ pub(crate) enum Group {
     Guide { topic: Option<String> },
     /// 安装 CLI 文档、指令开发与维护三份 Agent Skill 及配套资源
     Install {
-        /// 安装 xbot-cli-doc、xbot-activity-dev 和 xbot-activity-fix
+        /// 安装 xbot-cli、xbot-activity-dev 和 xbot-activity-fix
         #[arg(long)]
         skills: bool,
         /// 安装到 ~/.agents;缺省安装到当前工作区 .agents

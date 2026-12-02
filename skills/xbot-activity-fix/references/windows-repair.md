@@ -20,7 +20,7 @@
 
 ## 观察与持久修复分开
 
-临时枚举、激活、快照/ref 动作查 [CLI Windows 章节](../../xbot-cli-doc/references/operations.md#windows)。CLI snapshot、独立 snapshot.py、旧元素库和本 Python UIA 资产格式不同，不能互换；快照动作成功不证明原 Flow 定位已修好。
+临时枚举、激活、快照/ref 动作查 [CLI Windows 章节](../../xbot-cli/references/operations.md#windows)。CLI snapshot、独立 snapshot.py、旧元素库和本 Python UIA 资产格式不同，不能互换；快照动作成功不证明原 Flow 定位已修好。
 
 持久修复使用 [uia_runtime.py](../scripts/win32/uia_runtime.py) 的 `execute(request)`，独立入口为 [run_uia.py](../scripts/win32/run_uia.py)，不依赖影刀元素库。仅承接有完整可信身份的**单控件**；不支持 Windows 集合/父子版本联动、模糊改名或任意程序自动动作规划，不能换用 Web 集合引擎。
 

@@ -174,6 +174,6 @@ xbot-cli python package uninstall openpyxl --expect-app <app-id> --json
 
 `list` 表示包可用，不等于已声明为直接依赖；发行包名与 import 名可能不同。安装/卸载后回读应用依赖，安装源按当前 `--index-url` 契约填写。`--timeout` 只限制等待，不会停止客户端安装；View 模式拒绝修改，也不切换系统 pip 或另一协议重放。
 
-缺 CLI 且任务要求安装时，当前分发包为 `@guanzhu.me/xbot-cli`，面向 Windows x64、Node.js 22+；已有安装不无理由重装或改 PATH。`install --skills` 安装当前 CLI 内置的 `xbot-cli-doc`、`xbot-activity-dev`、`xbot-activity-fix` 三份 Skill；旧 CLI 的内置清单可能仍是两份，先核对版本与返回的 `data.skills`。新安装器会把原两份已安装 Skill 整目录移到同级 `.agents/skill-backups/`，保留定制与附加文件。冲突在迁移前统一检查，`--dry-run` 不迁移或写入。
+缺 CLI 且任务要求安装时，当前分发包为 `@guanzhu.me/xbot-cli`，面向 Windows x64、Node.js 22+；已有安装不无理由重装或改 PATH。`install --skills` 安装当前 CLI 内置的 `xbot-cli`、`xbot-activity-dev`、`xbot-activity-fix` 三份 Skill，重新安装会直接强制覆盖对应目录并清理旧版残留文件；旧 CLI 的内置清单可能仍含旧名目录，先核对版本与返回的 `data.skills`。新安装器会把旧版 `xbot-app-dev`、`xbot-development-standards`、`xbot-cli-doc` 已安装目录整目录移到同级 `.agents/skill-backups/`，保留定制与附加文件。`--dry-run` 不迁移或写入。
 
 企业 `oapi` 是用户明确选择的独立通道，不因客户端离线自动切换。先查 `oapi auth` 和目标叶命令 schema；密钥经受支持 stdin 输入，本地按 DPAPI 存储，不写报告。机器人、scheduleUuid/taskUuid/jobUuid 与本机任务标识分开；raw endpoint 先确认 schema/语义，不能把调度创建当作业务已运行。
