@@ -9,8 +9,11 @@
 
 [在线文档](https://wn0x00.github.io/xbot-cli/) · [CLI 使用手册](docs/cli-reference.md) · [Issues](https://github.com/wn0x00/xbot-cli/issues) · [发布说明](docs/releasing.md)
 
-> **给 AI Agent 使用（复制发送给 Codex / Claude Code / Cursor 等任意 Agent）：**
-> 请全局安装 `npm install -g '@guanzhu.me/xbot-cli'` 并在当前项目运行 `xbot-cli install --skills --json` 导入内置 Skill，先用 `xbot-cli status --json` 检查环境，再按 `help` / `schema` / `--dry-run` / `--json` 规范帮我操作影刀 RPA（发布、回收等高风险操作须先经我确认）。
+**给 AI Agent 使用**（点击右上角复制，直接发给 Codex / Claude Code / Cursor 等任意 Agent）：
+
+```text
+请全局安装 npm install -g '@guanzhu.me/xbot-cli' 并在当前项目运行 xbot-cli install --skills --json 导入内置 Skill，先用 xbot-cli status --json 检查环境，再按 help / schema / --dry-run / --json 规范帮我操作影刀 RPA（发布、回收等高风险操作须先经我确认）。
+```
 
 ## 核心特性
 
