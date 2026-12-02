@@ -7,7 +7,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/wn0x00/xbot-cli?label=release)](https://github.com/wn0x00/xbot-cli/releases/latest)
 [![许可证](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[CLI 参考](docs/cli-reference.md) · [Issues](https://github.com/wn0x00/xbot-cli/issues) · [发布说明](docs/releasing.md)
+[在线文档](https://wn0x00.github.io/xbot-cli/) · [CLI 参考](docs/cli-reference.md) · [Issues](https://github.com/wn0x00/xbot-cli/issues) · [发布说明](docs/releasing.md)
 
 ## 什么是 xbot-cli
 
