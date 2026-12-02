@@ -11,7 +11,7 @@ const fixture = await createFixture();
 let passed = false;
 try {
   await page.goto(fixture.url);
-  await page.evaluate(await fs.readFile(root + "/src/web_assets/python-locator.js","utf8"));
+  await page.evaluate(await fs.readFile(root + "/src/web/assets/python-locator.js","utf8"));
   await page.evaluate(await fs.readFile(root + "/tests/preview/locator-cases.js","utf8"));
   report.cases.push(...await page.evaluate(() => window.__xbotLocatorTestResults));
   const closedCases = await page.evaluate(() => {

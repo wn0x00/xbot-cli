@@ -25,7 +25,7 @@ async function createFixture({boundaries = false} = {}) {
       const fs = require("node:fs"), path = require("node:path");
       res.writeHead(200, {"content-type":"application/javascript; charset=utf-8"});
       res.end(["01-uiaDispatcher.core.js","02-uiaDispatcher.selector-engine.js"]
-        .map(file => fs.readFileSync(path.join(__dirname,"../../src/web_assets",file),"utf8")).join("\n"));
+        .map(file => fs.readFileSync(path.join(__dirname,"../../src/web/assets",file),"utf8")).join("\n"));
       return;
     }
     let body;

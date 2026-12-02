@@ -22,7 +22,7 @@ async function main() {
     tab = opened.browser_context.tab_id;
     env.XBOT_WEB_TAB_ID = String(tab);
     env.XBOT_WEB_PIPE = opened.browser_context.pipe;
-    const source = fs.readFileSync(path.join(__dirname, "../../src/web_assets/python-locator.js"), "utf8");
+    const source = fs.readFileSync(path.join(__dirname, "../../src/web/assets/python-locator.js"), "utf8");
     const tests = fs.readFileSync(path.join(__dirname, "locator-cases.js"), "utf8");
     await cli("web", "eval", source + "\nreturn true;");
     const result = await cli("web", "eval", tests + "\nreturn window.__xbotLocatorTestResults;");

@@ -1,56 +1,22 @@
 //! xbot-cli: parse -> prepare -> guard -> execute -> structured output.
-mod activity_cmds;
-mod app_cmds;
-mod bridge;
-mod bridge_pipe;
-mod browser_cmds;
 mod cli;
-mod client_cmds;
-mod commands;
-mod core;
-mod extra_cmds;
-mod flow_cmds;
-mod flow_param_engine;
-mod flow_parameters;
-mod flow_source;
-mod guide_cmds;
-mod help;
-mod input;
-mod installation;
-mod misc_cmds;
 mod oapi;
-mod oapi_cli;
-mod oapi_store;
-mod output;
-mod pe_resources;
-mod plan;
-mod process_job;
-mod python_cmds;
-mod schema_cmds;
-mod studio_mcp;
-mod web_cmds;
-mod web_python;
-mod web_session;
-mod web_snapshot;
-mod win32_actions;
-mod win32_activation;
-mod win32_cmds;
-mod win32_session;
-mod win32_snapshot;
-mod win32_wework;
-mod win32_windows;
+mod runtime;
+mod studio;
+mod web;
+mod win32;
 
 use clap::FromArgMatches;
-use cli::{Cli, Group};
-use core::{BackendError, Res};
-use output::{emit, OutputMode};
+use cli::grammar::{Cli, Group};
+use cli::help::{self, command_path};
+use cli::output::{self, emit, OutputMode};
+use cli::{plan, schema};
+use runtime::{BackendError, CmdOut, Res};
 use serde_json::json;
 use std::ffi::OsString;
 use std::io::IsTerminal;
 
-use help::command_path;
-
-fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<app_cmds::CmdOut> {
+fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<CmdOut> {
     let group = cli.group.expect("main handles missing command");
     if let Group::Mcp { ref action, .. } = group {
         path.push(if matches!(action.as_str(), "tools" | "schema" | "call") {
@@ -60,7 +26,7 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<app_cmds::CmdOut> {
         });
     }
     let refs: Vec<&str> = path.iter().map(String::as_str).collect();
-    let metadata = schema_cmds::command_metadata(&refs);
+    let metadata = schema::command_metadata(&refs);
     if cli.expect_app.is_some() && !metadata.requires_studio {
         return Err(
             BackendError::new("BAD_ARGS", "--expect-app 只适用于操作当前 Studio 的命令")
@@ -68,7 +34,7 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<app_cmds::CmdOut> {
         );
     }
     if let Some(id) = cli.expect_app.as_deref() {
-        if !core::is_uuid(id) {
+        if !runtime::is_uuid(id) {
             return Err(BackendError::new(
                 "BAD_APP_ID",
                 "--expect-app 必须是应用 UUID",
@@ -83,7 +49,7 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<app_cmds::CmdOut> {
         return Err(plan.confirmation_error());
     }
     if let Some(id) = cli.expect_app.as_deref() {
-        core::require_expected_app(id)?;
+        runtime::require_expected_app(id)?;
     }
     plan.execute()
 }
@@ -266,13 +232,13 @@ mod tests {
     #[test]
     fn new_command_tree_is_valid_and_nested_paths_are_discoverable() {
         Cli::command().debug_assert();
-        let (schema, _) = schema_cmds::cmd_schema(
+        let (schema, _) = schema::cmd_schema(
             &Cli::command(),
             &["flow".into(), "code".into(), "write".into()],
         )
         .unwrap();
         assert_eq!(schema["name"], "flow code write");
-        let (root, _) = schema_cmds::cmd_schema(&Cli::command(), &[]).unwrap();
+        let (root, _) = schema::cmd_schema(&Cli::command(), &[]).unwrap();
         let commands = root["commands"].as_array().unwrap();
         assert!(commands.iter().any(|c| c["name"] == "task"));
         assert!(commands.iter().any(|c| c["name"] == "tool"));

@@ -1,0 +1,900 @@
+//! Command grammar. Runtime work lives in dispatch and plan.
+use clap::{Args, Parser, Subcommand};
+
+/// Every wait is bounded; reject overflow before any backend action.
+pub(crate) const MAX_TIMEOUT_SECS: u64 = 86_400;
+
+#[derive(Parser)]
+#[command(
+    name = "xbot-cli",
+    version,
+    disable_help_subcommand = true,
+    about = "影刀 RPA CLI：应用与指令集开发维护、流程运行和 Web/Windows 自动化",
+    long_about = "面向 AI Agent 的影刀（ShadowBot）RPA 命令行工具。\n支持应用与指令集开发维护、流程运行、Web/Windows 自动化，提供 JSON 输出、help/schema 和离线指南。\n内置 xbot-cli、xbot-activity-dev、xbot-activity-fix 三份 Skill，分别负责 CLI 用法、指令开发和指令维护。",
+    after_help = "示例:\n  xbot-cli status\n  xbot-cli app open <app-id>\n  xbot-cli flow verify <flow-id>\n  xbot-cli schema flow verify\n  xbot-cli install --skills --json\n  xbot-cli guide cli-doc"
+)]
+pub(crate) struct Cli {
+    #[command(subcommand)]
+    pub group: Option<Group>,
+    /// 结果格式:auto=终端文本/管道JSON,text=文本,json=紧凑JSON,pretty=缩进JSON
+    #[arg(long, global = true, value_parser = ["auto", "text", "json", "pretty"], default_value = "auto")]
+    pub format: String,
+    /// 强制输出 JSON,等价于 --format json
+    #[arg(long, global = true, conflicts_with = "format")]
+    pub json: bool,
+    /// 只预览副作用,不调用后端写入
+    #[arg(long, global = true)]
+    pub dry_run: bool,
+    /// 明确确认高风险操作
+    #[arg(long, global = true)]
+    pub yes: bool,
+    /// 断言当前 Studio 应用 ID;不匹配时不执行
+    #[arg(long, global = true)]
+    pub expect_app: Option<String>,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum Group {
+    /// 查询正在运行的影刀客户端、版本及连接信息
+    #[command(subcommand)]
+    Client(ClientSub),
+    /// 管理当前 Studio 应用的 Python 依赖
+    #[command(subcommand)]
+    Python(PythonSub),
+    /// 创建、打开、保存、同步和发布应用
+    #[command(subcommand)]
+    App(AppSub),
+    /// 查询并打开我开发的指令
+    #[command(subcommand)]
+    Activity(ActivitySub),
+    /// 读取、编辑、检查与运行 Studio 流程
+    #[command(subcommand)]
+    Flow(FlowSub),
+    /// 已发布应用的运行任务,默认使用客户端通道
+    #[command(subcommand)]
+    Task(TaskSub),
+    /// 网页操作:打开、快照、点击、填写与导航
+    #[command(name = "web", visible_alias = "browser")]
+    Browser {
+        /// 指定 web browser list 中的浏览器 ID；不自动回退到其他浏览器
+        #[arg(long, global = true)]
+        browser: Option<String>,
+        #[command(subcommand)]
+        command: BrowserSub,
+    },
+    /// Windows 元素树激活、快照及 UIA 控件操作
+    #[command(subcommand)]
+    Win32(Win32Sub),
+    /// 底层工具的发现、schema 与调用
+    #[command(subcommand)]
+    Tool(ToolChannel),
+    /// 影刀官方知识库
+    #[command(subcommand)]
+    Wiki(WikiSub),
+    /// 影刀开放平台 Open API:授权、应用、机器人、调度与日志
+    #[command(
+        name = "oapi",
+        alias = "platform",
+        subcommand,
+        long_about = "影刀开放平台 Open API,独立于本机客户端。\n先用 oapi auth login --ak <AccessKeyId> --sk-stdin 从 stdin 读取密钥并加密保存;普通命令失败不会自动切换到此通道。\nplatform 是兼容别名,新脚本请使用 oapi。"
+    )]
+    Oapi(crate::oapi::cli::OapiSub),
+    /// 查看 CLI 自身的命令与参数 schema
+    Schema {
+        #[arg(num_args = 0..)]
+        path: Vec<String>,
+    },
+    /// 按需阅读 CLI 用法、指令开发与维护指南
+    Guide { topic: Option<String> },
+    /// 安装 CLI 文档、指令开发与维护三份 Agent Skill 及配套资源
+    Install {
+        /// 安装 xbot-cli、xbot-activity-dev 和 xbot-activity-fix
+        #[arg(long)]
+        skills: bool,
+        /// 安装到 ~/.agents;缺省安装到当前工作区 .agents
+        #[arg(long)]
+        global: bool,
+    },
+    /// 查看客户端与当前应用状态
+    Status,
+    /// 深度检查 shell-cli / MCP / View 通道
+    Doctor,
+    /// 输出 CLI 版本
+    Version,
+    /// 升级 xbot-cli 到最新版本(由 npm 启动器执行)
+    Update {
+        /// 只检查是否有新版本,不执行升级
+        #[arg(long)]
+        check: bool,
+    },
+    /// 查看命令帮助,例如 help app 或 help flow code write
+    Help {
+        #[arg(num_args = 0..)]
+        path: Vec<String>,
+    },
+    /// CodeFlow 源码操作
+    #[command(subcommand)]
+    #[command(hide = true)]
+    Code(CodeSub),
+    /// VisualFlow 块、变量和快照操作
+    #[command(subcommand)]
+    #[command(hide = true)]
+    Visual(VisualSub),
+    /// 原始 studio-mcp:tools/schema/call
+    #[command(hide = true)]
+    Mcp {
+        action: String,
+        #[arg(num_args = 0..=2)]
+        args: Vec<String>,
+        #[arg(long, default_value_t = 130, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+        /// tools 同时返回长描述;默认只返回工具名
+        #[arg(long)]
+        full: bool,
+    },
+    /// 兼容入口:仅静态诊断
+    #[command(hide = true)]
+    Diag,
+    /// 兼容入口:仅客户端全局状态
+    #[command(hide = true)]
+    State,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ClientSub {
+    /// 只读查询客户端进程、文件版本、后端路径、状态及 MCP；不要求打开应用
+    Info,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum PythonSub {
+    /// 查看、安装与卸载应用依赖；自动适配两版 MCP
+    #[command(subcommand)]
+    Package(PythonPackageSub),
+}
+
+#[derive(Args)]
+pub(crate) struct PythonPackageOptions {
+    /// 客户端 pip 日志详细度，0–4
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(0..=4))]
+    pub verbosity: u8,
+    /// MCP 等待秒数；超时不会终止客户端 pip，不自动重试
+    #[arg(long, default_value_t = 390, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+    pub timeout: u64,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum PythonPackageSub {
+    /// 列出当前应用工作区可用的 Python 包
+    List {
+        #[command(flatten)]
+        options: PythonPackageOptions,
+    },
+    /// 安装包并更新应用依赖；包名或 NAME==VERSION，一次最多 50 个
+    Install {
+        #[arg(required = true, num_args = 1..=50)]
+        packages: Vec<String>,
+        /// 本次安装使用的 HTTP(S) 包索引；省略使用客户端配置
+        #[arg(long)]
+        index_url: Option<String>,
+        #[command(flatten)]
+        options: PythonPackageOptions,
+    },
+    /// 卸载包并更新应用依赖；仅传包名，一次最多 50 个
+    Uninstall {
+        #[arg(required = true, num_args = 1..=50)]
+        packages: Vec<String>,
+        #[command(flatten)]
+        options: PythonPackageOptions,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum Win32Sub {
+    /// 列出顶层窗口，按标题搜索并返回 PID/HWND；终端默认表格
+    List {
+        /// 窗口标题关键词，按字面包含匹配，不区分大小写
+        #[arg(long)]
+        title: Option<String>,
+        /// 完整标题匹配（不区分大小写），须同时指定 --title
+        #[arg(long, requires = "title")]
+        exact: bool,
+        /// 仅列出指定进程的窗口
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        pid: Option<u32>,
+        /// 包含隐藏窗口和无标题窗口
+        #[arg(long)]
+        all: bool,
+    },
+    /// 激活目标元素树；自动适配企业微信或本机影刀原生组件
+    Activate {
+        /// 窗口句柄,十进制或 0x 十六进制
+        #[arg(long)]
+        hwnd: String,
+        /// 预期窗口所属进程 ID（Windows x64）
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        pid: u32,
+        /// auto 自动适配；shadowbot 使用影刀组件；wework 使用企微消息入口适配
+        #[arg(long, default_value = "auto", value_parser = ["auto", "shadowbot", "wework"])]
+        provider: String,
+        /// 激活时间预算；内置适配会先结束短暂写入事务再返回，超时后核对状态
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=60))]
+        timeout: u64,
+    },
+    /// 有界读取指定 HWND/PID 的 UIA 树，保存供动作使用的快照
+    Snapshot {
+        /// 窗口句柄,十进制或 0x 十六进制;不自动选择活动窗口
+        #[arg(long)]
+        hwnd: String,
+        /// 预期窗口所属进程 ID
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        pid: u32,
+        #[arg(long, default_value_t = 1000, value_parser = clap::value_parser!(u32).range(1..=5000))]
+        max_nodes: u32,
+        #[arg(long, default_value_t = 12, value_parser = clap::value_parser!(u32).range(0..=64))]
+        max_depth: u32,
+        /// 整个提供器子进程的时间上限,包含启动和导入
+        #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..=60))]
+        timeout: u64,
+    },
+    /// 读取 ref 的实时属性和支持的动作，不改变界面
+    Inspect(Win32Target),
+    /// 点击控件；默认物理点击控件中心，可选 InvokePattern
+    Click {
+        #[command(flatten)]
+        target: Win32Target,
+        /// physical 物理点击；invoke 调用 InvokePattern，不发送鼠标
+        #[arg(long, default_value = "physical", value_parser = ["physical", "invoke"])]
+        method: String,
+    },
+    /// 物理双击控件，执行前核对前台和实时命中对象
+    Dblclick(Win32Target),
+    /// 使用 ValuePattern 替换输入框内容
+    Fill {
+        #[command(flatten)]
+        target: Win32Target,
+        /// 字面文本，不解析按键；也可用 --file
+        #[arg(required_unless_present = "file", conflicts_with = "file")]
+        text: Option<String>,
+        /// 从 UTF-8 文件或 - 标准输入读取文本
+        #[arg(long)]
+        file: Option<String>,
+    },
+    /// 向已校验的焦点控件输入字面文本
+    Type {
+        #[command(flatten)]
+        target: Win32Target,
+        #[arg(required_unless_present = "file", conflicts_with = "file")]
+        text: Option<String>,
+        /// 从 UTF-8 文件或 - 标准输入读取文本
+        #[arg(long)]
+        file: Option<String>,
+    },
+    /// 向指定控件发送单键或组合键，例如 Enter、Ctrl+A
+    Press {
+        #[command(flatten)]
+        target: Win32Target,
+        keys: String,
+    },
+    /// 使用 TogglePattern 勾选；已勾选时不重复切换
+    Check(Win32Target),
+    /// 使用 TogglePattern 取消勾选
+    Uncheck(Win32Target),
+    /// 使用 SelectionItemPattern 选择项目
+    Select(Win32Target),
+    /// 展开控件
+    Expand(Win32Target),
+    /// 折叠控件
+    Collapse(Win32Target),
+    /// 使用 ScrollPattern 滚动一个步长
+    Scroll {
+        #[command(flatten)]
+        target: Win32Target,
+        #[arg(value_parser = ["up", "down", "left", "right"])]
+        direction: String,
+        /// 使用大步长，默认小步长
+        #[arg(long)]
+        large: bool,
+    },
+    /// 将焦点设到控件
+    Focus(Win32Target),
+    /// 移动鼠标到控件中心
+    Hover(Win32Target),
+}
+
+#[derive(Args)]
+pub(crate) struct Win32Target {
+    /// 快照中的 ref，例如 w4；不能跨快照复用
+    pub reference: String,
+    /// snapshot 返回的快照编号
+    #[arg(long)]
+    pub snapshot: String,
+    /// 整个动作提供器的时间上限
+    #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..=60))]
+    pub timeout: u64,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum AppSub {
+    /// 新建应用(编辑模式,Studio 保持打开)
+    #[command(alias = "new")]
+    Create {
+        name: String,
+        #[arg(long)]
+        desc: Option<String>,
+    },
+    /// 应用列表(默认精简字段)
+    List {
+        #[arg(long)]
+        search: Option<String>,
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..))]
+        page: u32,
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..))]
+        page_size: u32,
+    },
+    /// 打开应用到 Studio 编辑模式
+    Open {
+        app_id: String,
+        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+        /// 先关闭当前会话;可能丢失未保存改动,需 --yes
+        #[arg(long)]
+        force: bool,
+    },
+    /// URL 协议只读查看
+    View {
+        app_id: String,
+        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+    /// Studio 当前应用完整信息
+    Current,
+    /// 保存、编译并静态检查
+    Save,
+    /// 同步当前应用到云端并关闭编辑器
+    #[command(
+        long_about = "同步当前应用到云端并关闭 Studio 编辑器。\n\n调用影刀原生命令 shadowbot.shell-cli.exe studio current sync；不发布应用。\n需要当前应用处于编辑模式，可用 --expect-app <app-id> 锁定目标。\n结果分别保留 synced、studio_closed、uploaded 和原生 response；关闭编辑器不能单独证明同步成功。"
+    )]
+    Sync,
+    /// 发布并轮询版本确认(需 --yes)
+    Publish {
+        app_id: String,
+        #[arg(long)]
+        log: Option<String>,
+    },
+    /// 版本历史
+    Versions { app_id: String },
+    /// 应用详情
+    Detail { app_id: String },
+    /// 运行已发布应用
+    #[command(hide = true)]
+    Run {
+        app_id: String,
+        #[arg(long = "input")]
+        inputs: Vec<String>,
+        #[arg(long)]
+        inputs_json: Option<String>,
+        #[arg(long)]
+        no_wait: bool,
+        #[arg(long, default_value_t = 600, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+    /// 停止控制台任务
+    #[command(hide = true)]
+    Stop {
+        task_id: String,
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// 控制台任务状态
+    #[command(hide = true)]
+    TaskStatus { task_id: String },
+    /// 控制台任务日志
+    #[command(hide = true)]
+    TaskLogs {
+        task_id: String,
+        #[arg(long)]
+        cursor: Option<i64>,
+    },
+    /// 移入回收站(需 --yes)
+    Recycle { app_id: String },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ActivitySub {
+    /// 通过开放平台查询我开发的指令清单
+    #[command(
+        long_about = "通过开放平台查询指令清单,先筛选指令再分页。\n\n--page 和 --page-size 以指令数量为准;为填满一页可能读取多页应用列表。\n--all 返回从指定指令页开始的全部结果;每次最多扫描 100 页应用列表。\npage.total/pages 仅在扫描完应用列表后提供,否则为 null;不会混用应用总数。"
+    )]
+    List {
+        /// 指令名称模糊匹配
+        #[arg(long)]
+        search: Option<String>,
+        /// 按所有者账号精确过滤
+        #[arg(long)]
+        owner: Option<String>,
+        /// 指令页码;默认只返回这一页
+        #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..))]
+        page: u32,
+        /// 每页指令数量,末页可能不足
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=100))]
+        page_size: u32,
+        /// 返回从 page 开始的全部指令,最多扫描 100 页应用列表
+        #[arg(long)]
+        all: bool,
+    },
+    /// 打开指令到 Studio 编辑模式
+    Open {
+        activity_id: String,
+        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+        /// 先关闭当前会话;可能丢失未保存改动,需 --yes
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum FlowSub {
+    /// 流程源码读写；6.4 支持 VisualFlow 和 CodeFlow，6.3 支持 CodeFlow
+    #[command(subcommand)]
+    Source(FlowSourceSub),
+    /// CodeFlow 源码读写
+    #[command(subcommand)]
+    Code(CodeSub),
+    /// VisualFlow 块、字段和变量
+    #[command(subcommand)]
+    Visual(VisualSub),
+    /// 仅静态检查,不会启动流程
+    Check { flow_id: Option<String> },
+    /// 继续等待已有运行,不会重新启动
+    Wait {
+        run_id: String,
+        #[arg(long, default_value_t = 600, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+    /// 列出流程
+    List,
+    /// 新建 CodeFlow 或 VisualFlow
+    #[command(alias = "new")]
+    Create {
+        name: String,
+        #[arg(long, value_parser = ["code", "visual"], default_value = "code")]
+        kind: String,
+    },
+    /// 按类型读取源码或 VisualFlow 详细块
+    #[command(alias = "read")]
+    Get { flow_id: Option<String> },
+    /// 流程 In/Out 参数
+    #[command(subcommand)]
+    Params(FlowParamsSub),
+    /// Studio 内运行并等待终态
+    Run {
+        flow_id: Option<String>,
+        #[arg(long, default_value_t = 600, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+    /// 工作流:静态诊断 + 运行 + Out;失败附日志尾部
+    #[command(
+        after_help = "示例:\n  xbot-cli flow verify main --timeout 600\n  xbot-cli flow verify main --dry-run"
+    )]
+    Verify {
+        flow_id: Option<String>,
+        #[arg(long, default_value_t = 600, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+    /// 停止 Studio 内运行
+    Stop,
+    /// Studio 日志(默认最多 50 条)
+    Logs {
+        #[arg(long)]
+        cursor: Option<i64>,
+        #[arg(long, value_parser = clap::value_parser!(i64).range(1..))]
+        limit: Option<i64>,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum FlowSourceSub {
+    /// 分页读取源码，或按 6.4 可视化指令编号读取
+    Read {
+        flow_id: Option<String>,
+        #[arg(long, value_parser = clap::value_parser!(u64).range(1..=2147483647), conflicts_with = "block_nos")]
+        offset: Option<u64>,
+        #[arg(long, value_parser = clap::value_parser!(u64).range(1..=2000), conflicts_with = "block_nos")]
+        limit: Option<u64>,
+        #[arg(long)]
+        block_nos: Option<String>,
+    },
+    /// 整体写入源码，--file - 从标准输入读取
+    Write {
+        flow_id: Option<String>,
+        #[arg(long)]
+        file: String,
+    },
+    /// 精确替换当前源码；6.4 返回 VisualFlow 编译差异
+    Edit {
+        flow_id: Option<String>,
+        #[arg(long)]
+        old: String,
+        #[arg(long)]
+        new: String,
+        #[arg(long)]
+        replace_all: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum FlowParamsSub {
+    /// 从已安装客户端资源列出真实参数类型 ID 和声明的适用范围
+    Types,
+    /// 查看流程参数
+    List { flow_id: Option<String> },
+    /// 添加、更新或删除参数；6.4 使用原生 MCP，6.3 使用本地元数据适配
+    Set {
+        flow_id: Option<String>,
+        /// operations 数组或完整 JSON,@文件 / '-' stdin
+        #[arg(long)]
+        operations: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum CodeSub {
+    /// 读取 CodeFlow 源码
+    Read { flow_id: Option<String> },
+    /// 全量写 CodeFlow 源码
+    Write {
+        flow_id: Option<String>,
+        #[arg(long)]
+        file: String,
+    },
+    /// 唯一精确替换 CodeFlow 原文
+    Edit {
+        flow_id: Option<String>,
+        #[arg(long)]
+        old: String,
+        #[arg(long)]
+        new: String,
+        #[arg(long)]
+        replace_all: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum VisualSub {
+    /// 启用指定块
+    Enable {
+        #[arg(required = true, num_args = 1..)]
+        block_ids: Vec<String>,
+        #[arg(long = "flow")]
+        flow_id: Option<String>,
+    },
+    /// 禁用指定块
+    Disable {
+        #[arg(required = true, num_args = 1..)]
+        block_ids: Vec<String>,
+        #[arg(long = "flow")]
+        flow_id: Option<String>,
+    },
+    /// 分页读取 VisualFlow 块
+    List {
+        flow_id: Option<String>,
+        #[arg(long)]
+        detail: bool,
+        #[arg(long, value_parser = clap::value_parser!(i64).range(0..))]
+        offset: Option<i64>,
+        #[arg(long, value_parser = clap::value_parser!(i64).range(1..))]
+        limit: Option<i64>,
+    },
+    /// 插入或删除 VisualFlow 块
+    Edit {
+        flow_id: Option<String>,
+        #[arg(long)]
+        file: String,
+    },
+    /// 填充 VisualFlow 块字段
+    Fill {
+        flow_id: Option<String>,
+        #[arg(long)]
+        fills: String,
+    },
+    /// 禁用或启用块:[flow_id] comment|uncomment <block-id...>
+    #[command(hide = true)]
+    Toggle {
+        #[arg(required = true, num_args = 2..)]
+        args: Vec<String>,
+    },
+    /// 查看 VisualFlow 静态变量及作用域
+    Variables {
+        flow_id: Option<String>,
+        #[arg(long, value_parser = clap::value_parser!(i64).range(0..))]
+        offset: Option<i64>,
+        #[arg(long, value_parser = clap::value_parser!(i64).range(1..))]
+        limit: Option<i64>,
+    },
+    /// 查看 VisualFlow 运行后的块级快照
+    Snapshots {
+        flow_id: Option<String>,
+        #[arg(long)]
+        block_id: Option<String>,
+    },
+}
+
+#[derive(Args)]
+pub(crate) struct SnapshotDisplay {
+    /// 快照显示样式：完整元素树或原始 ARIA 树；JSON 始终保留完整证据
+    #[arg(long, value_parser = ["tree", "raw"], default_value = "tree")]
+    pub snapshot_view: String,
+    /// 显式限制树的显示行数；默认完整显示，不截断
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+    pub limit: Option<u32>,
+    #[arg(long, default_value_t = 0)]
+    pub offset: u32,
+    /// 按 ref、名称、角色筛选，保留匹配元素的祖先层级
+    #[arg(long)]
+    pub filter: Option<String>,
+    /// 按 ARIA 角色筛选，例如 textbox、button、link
+    #[arg(long)]
+    pub role: Option<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct WebOptions {
+    /// 操作成功后不获取页面快照
+    #[arg(long)]
+    pub no_snapshot: bool,
+    /// 不附加影刀 Python 代码
+    #[arg(long)]
+    pub no_python: bool,
+    #[command(flatten)]
+    pub display: SnapshotDisplay,
+}
+
+#[derive(Args)]
+pub(crate) struct WebElement {
+    /// 最近页面快照中的元素编号，例如 e4
+    pub refid: String,
+    /// 为元素暂存指定的选择器名称；省略时生成唯一临时名称
+    #[arg(long)]
+    pub name: Option<String>,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum BrowserSub {
+    /// 查询本机影刀浏览器插件和自定义浏览器注册信息
+    #[command(subcommand)]
+    Browser(BrowserInventorySub),
+    /// 打开 URL 并建立浏览器上下文;缺省打开 about:blank
+    Open {
+        url: Option<String>,
+        /// 兼容参数；推荐所有网页命令统一使用 --browser
+        #[arg(long)]
+        mode: Option<String>,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 附着到当前活动浏览器页
+    #[command(visible_alias = "attach")]
+    Active {
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 获取带元素编号的页面快照，可保存到文件
+    Snapshot {
+        #[arg(long, visible_alias = "filename")]
+        output: Option<String>,
+        #[command(flatten)]
+        display: SnapshotDisplay,
+    },
+    /// 单元素返回最多 5 条 XPath；多元素生成相似元素集合 XPath
+    Xpath {
+        #[arg(required = true, num_args = 1..=20)]
+        refs: Vec<String>,
+    },
+    /// 点击快照中的元素
+    Click {
+        #[command(flatten)]
+        element: WebElement,
+        #[arg(long, value_parser = ["left", "right", "middle"], default_value = "left")]
+        button: String,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 双击元素
+    Dblclick {
+        #[command(flatten)]
+        element: WebElement,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 清空并填写输入框
+    Fill {
+        #[command(flatten)]
+        element: WebElement,
+        text: String,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 向当前焦点输入文字
+    Type {
+        text: String,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 按键，例如 Enter、Tab 或 Control+A
+    Press {
+        key: String,
+        #[arg(long = "ref")]
+        refid: Option<String>,
+        #[arg(long, requires = "refid")]
+        name: Option<String>,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 将鼠标悬停在元素上
+    Hover {
+        #[command(flatten)]
+        element: WebElement,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 勾选复选框
+    Check {
+        #[command(flatten)]
+        element: WebElement,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 取消勾选复选框
+    Uncheck {
+        #[command(flatten)]
+        element: WebElement,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 按 option value 选择下拉选项
+    Select {
+        #[command(flatten)]
+        element: WebElement,
+        #[arg(required = true, num_args = 1..)]
+        values: Vec<String>,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 当前页面跳转到 URL
+    Goto {
+        url: String,
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 刷新当前页面
+    Reload {
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 返回上一页
+    #[command(visible_alias = "back")]
+    GoBack {
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 前进到下一页
+    #[command(visible_alias = "forward")]
+    GoForward {
+        #[command(flatten)]
+        options: WebOptions,
+    },
+    /// 关闭当前受控页面
+    Close,
+    /// 使用 JSON 执行底层交互（高级兼容入口）
+    #[command(hide = true)]
+    Act { args_json: String },
+    /// 页面内执行只读 Playwright 代码
+    Eval { code: String },
+    /// 列出浏览器工具(默认只返回名字)
+    #[command(hide = true)]
+    Tools {
+        #[arg(long)]
+        full: bool,
+    },
+    /// 查看浏览器工具 inputSchema
+    #[command(hide = true)]
+    Schema { tool: String },
+    /// 原始 Chrome Bridge 兼容调用
+    #[command(hide = true)]
+    Call {
+        tool: String,
+        args_json: Option<String>,
+        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum BrowserInventorySub {
+    /// 通过影刀 DLL 列出已安装插件的浏览器及已注册自定义浏览器
+    List {
+        /// 同时显示 DLL 判定未安装插件但有程序路径的浏览器
+        #[arg(long)]
+        all: bool,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum WikiSub {
+    /// 列出官方知识库文档
+    List,
+    /// 搜索知识库
+    Search { query: String },
+    /// 读取一个或多个文档
+    Read {
+        #[arg(required = true, num_args = 1..)]
+        doc_ids: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum TaskSub {
+    /// 运行已发布应用
+    Run {
+        app_id: String,
+        #[arg(long = "input")]
+        inputs: Vec<String>,
+        #[arg(long)]
+        inputs_json: Option<String>,
+        #[arg(long)]
+        no_wait: bool,
+        #[arg(long, default_value_t = 600, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+    /// 停止控制台任务
+    Stop {
+        task_id: String,
+        #[arg(long)]
+        reason: Option<String>,
+    },
+    /// 查看任务状态
+    Status { task_id: String },
+    /// 查看任务日志
+    Logs {
+        task_id: String,
+        #[arg(long)]
+        cursor: Option<i64>,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ToolChannel {
+    /// Studio MCP 工具
+    #[command(subcommand)]
+    Studio(ToolSub),
+    /// 浏览器 MCP 工具
+    #[command(subcommand)]
+    Browser(ToolSub),
+}
+
+#[derive(Subcommand)]
+pub(crate) enum ToolSub {
+    /// 列出工具;缺省只输出名字
+    #[command(alias = "tools")]
+    List {
+        #[arg(long)]
+        full: bool,
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+    /// 获取工具的实时输入 schema
+    Schema {
+        tool: String,
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+    /// 调用工具;JSON 支持 @file 或 - stdin
+    Call {
+        tool: String,
+        args_json: Option<String>,
+        #[arg(long, default_value_t = 130, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+}
