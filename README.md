@@ -19,7 +19,7 @@
 
 - **Agent 优先契约**：离线逐层 `help` / `schema`，统一 `--json` 信封与退出码，支持 `--dry-run` 预览、`--expect-app` 断言与 `--yes` 高风险确认。
 - **应用与流程全周期**：自动兼容影刀 6.3 / 6.4 MCP，覆盖应用管理、`app sync`、流程源码与 In/Out 参数、静态检查运行及 `python package` 依赖管理。
-- **Web 浏览器自动化**：通过 Chrome Bridge 驱动 Chrome / Edge / 360 等浏览器，支持快照、`ref` 交互、XPath 与等价影刀 Python 代码生成。
+- **Web 浏览器自动化**：驱动影刀插件，支持快照、`ref` 交互、XPath 与等价影刀 Python 代码生成。
 - **Windows 桌面自动化**：窗口搜索、企微与影刀原生元素树激活、UIA 快照及基于实时控件校验的桌面交互。
 - **企业开放平台（可选）**：`oapi` 支持 Windows DPAPI 加密保存凭据与自动刷新 Token，离线内置 44 个 Open API 契约。
 - **内置 Agent Skill**：`xbot-cli install --skills` 一键安装 CLI 手册、指令开发与指令维护三份 Skill。
