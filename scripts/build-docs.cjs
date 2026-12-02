@@ -602,7 +602,7 @@ xbot-cli oapi api schema job.start --json</code></pre>
 }
 
 function renderHomePage(pkg, pagesCount, oapiCount) {
-  const agentPrompt = "请全局安装 `npm install -g '@guanzhu.me/xbot-cli'` 并在当前项目运行 `xbot-cli install --skills --json` 导入内置 Skill，先用 `xbot-cli status --json` 检查环境，再按 `help` / `schema` / `--dry-run` / `--json` 规范帮我操作影刀 RPA（发布、回收等高风险操作须先经我确认）。";
+  const agentPrompt = "请全局安装 npm install -g '@guanzhu.me/xbot-cli' 并在当前项目运行 xbot-cli install --skills --json 导入内置 Skill，先用 xbot-cli status --json 检查环境，再按 help / schema / --dry-run / --json 规范帮我操作影刀 RPA（发布、回收等高风险操作须先经我确认）。";
 
   return `
 <section class="hero">
