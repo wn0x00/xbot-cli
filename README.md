@@ -85,7 +85,7 @@ xbot-cli web xpath e7
 xbot-cli web xpath e7 e8
 ```
 
-网页操作保留 snapshot，并显示“影刀 Python：”；`--no-python` 关闭代码生成。XPath 每次最多返回 5 组候选；iframe 使用分层 Selector，open ShadowRoot 标明需要影刀验证，closed ShadowRoot 明确拒绝生成。详见 [0.9.1 更新说明](docs/updates/2026-10-30-web-python-xpath.md)。
+网页操作默认同时返回新快照与等价影刀 Python 代码（`--no-snapshot` / `--no-python` 可分别关闭）。`web xpath` 每次最多返回 5 组候选，iframe 使用分层 Selector，open ShadowRoot 标明需验证，closed ShadowRoot 明确拒绝生成。更多用法见 [CLI 使用手册](docs/cli-reference.md)。
 
 `web browser list` 通过影刀 DLL 查询 Chrome、Edge、360、Firefox 插件状态和自定义浏览器注册，
 文本输出与 `app list` 一样使用表格，始终排除 `exePath` 为空的项。默认隐藏未安装项，
@@ -123,9 +123,9 @@ xbot-cli web open example.com --browser ziniaobrowser --json
 5. 发布、回收等不可逆操作必须经我明确授权，未经确认不要执行。
 ```
 
-从 `0.12.0` 起，三份新 Skill 替代原来的两份，原文件归档到 [备份目录](backups/skills/2026-11-26/)。新版安装器检测到原两份已安装目录时，会保留原文及用户定制并移入 `.agents/skill-backups/`，返回 `data.backups`；重复安装不重复备份。旧版 CLI 请先运行 `xbot-cli update`，再运行 `xbot-cli install --skills --json`。安装结果中的 `data.path/files` 现在对应 `xbot-cli-doc`，自动化调用方应按 `data.skills[].name` 选择。
+`xbot-cli install --skills --json` 一次安装 `xbot-cli-doc`、`xbot-activity-dev`、`xbot-activity-fix` 三份 Skill；若检测到旧版 `xbot-app-dev` / `xbot-development-standards` 目录，会自动整目录迁移备份到 `.agents/skill-backups/`，完整保留用户定制。
 
-完整的 Agent 工作指令、输出契约、退出码和 Skill 能力边界见 [CLI 参考](docs/cli-reference.md)。
+完整命令用法、输出契约、退出码和排障说明见 [在线帮助文档](https://wn0x00.github.io/xbot-cli/) 或 [CLI 使用手册](docs/cli-reference.md)。
 
 ## 开放平台 oapi
 
@@ -147,15 +147,12 @@ xbot-cli oapi job logs <jobUuid> --json
 
 ## 文档
 
-- [0.11.2 更新说明](docs/updates/2026-11-20-windows-skills.md)：32 位目标激活、企微适配、默认物理点击、快照修复与 Skill 维护优化
-- [0.9.3 更新说明](docs/updates/2026-11-05-flow-parameters.md)：不受 MCP 六类型白名单限制的流程参数写入、类型查询和使用文档
-- [0.9.2 更新说明](docs/updates/2026-11-05-browser-development-standards.md)：浏览器列表、指定浏览器、自动启动及指令集/应用开发规范 Skill
-- [0.9.1 更新说明](docs/updates/2026-10-30-web-python-xpath.md)：Web Python、XPath、安装环境发现及验证范围
-- [CLI 参考](docs/cli-reference.md)：完整命令、参数语义、输出契约与设计依据
-- [流程参数使用文档](docs/flow-parameters.md)：真实类型 ID、批量增改删、默认值及 reload 回读
-- [MCP 兼容指南](skills/xbot-cli-doc/references/operations.md#mcp)：6.3/6.4 自动分流、源码编辑、动态工具和配置
-- [平台指南](skills/xbot-cli-doc/references/operations.md#environment)：开放 API 的配置、概念与排障
-- [发布说明](docs/releasing.md)：版本同步与发布流程
+- [在线帮助文档（GitHub Pages）](https://wn0x00.github.io/xbot-cli/)：带全文搜索、目录导航、Open API 与 Flow 转 Python 速查的完整在线文档
+- [CLI 使用手册](docs/cli-reference.md)：安装升级、AI Agent 接入、应用/流程/依赖/Web/Windows/OAPI 常用命令与退出码速查
+- [流程参数使用指南](docs/flow-parameters.md)：类型查询、批量增改删 JSON 示例、默认值与 6.3/6.4 兼容差异
+- [Windows 控件树激活指南](docs/windows-native-components.md)：企微内置适配、影刀原生激活与支持边界
+- [发布与验包指南](docs/releasing.md)：维护者版本同步、本地验包与 OIDC 发布流程
+- [变更日志](CHANGELOG.md)：各版本更新记录与迁移说明
 
 ## 本地开发
 
