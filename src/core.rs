@@ -171,7 +171,6 @@ fn classify_error(code: &str) -> (&'static str, i32, bool) {
             | "OPEN_MISMATCH"
             | "VIEW_MODE_READONLY"
             | "already_running"
-            | "SKILL_CONFLICT"
             | "PARAMETER_CONFLICT"
             | "PARAMETER_APP_AMBIGUOUS"
             | "APP_MISMATCH"

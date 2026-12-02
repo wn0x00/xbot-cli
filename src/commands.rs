@@ -6,7 +6,7 @@ use crate::{app_cmds, extra_cmds, flow_cmds, guide_cmds, misc_cmds, schema_cmds,
 use clap::CommandFactory;
 use serde_json::{json, Value};
 
-pub fn execute(group: Group, yes: bool) -> Res<CmdOut> {
+pub fn execute(group: Group) -> Res<CmdOut> {
     use app_cmds as a;
     use extra_cmds as e;
     use flow_cmds as f;
@@ -23,7 +23,7 @@ pub fn execute(group: Group, yes: bool) -> Res<CmdOut> {
         )),
         Group::Update { .. } => m::cmd_update(),
         Group::Help { .. } => Err(BackendError::new("BAD_ARGS", "帮助应在执行前处理")),
-        Group::Task(sub) => execute(task_as_app(sub), yes),
+        Group::Task(sub) => execute(task_as_app(sub)),
         Group::Oapi(sub) => crate::oapi::prepare(sub)?.execute(),
         Group::Activity(sub) => match sub {
             ActivitySub::List {
@@ -90,8 +90,8 @@ pub fn execute(group: Group, yes: bool) -> Res<CmdOut> {
                 block_nos,
             }) => crate::flow_source::read(flow_id.as_deref(), offset, limit, block_nos.as_deref()),
             FlowSub::Source(_) => Err(BackendError::new("BAD_ARGS", "源码写入必须先准备输入")),
-            FlowSub::Code(sub) => execute(Group::Code(sub), yes),
-            FlowSub::Visual(sub) => execute(Group::Visual(sub), yes),
+            FlowSub::Code(sub) => execute(Group::Code(sub)),
+            FlowSub::Visual(sub) => execute(Group::Visual(sub)),
             FlowSub::Check { flow_id } => f::flow_check(flow_id.as_deref()),
             FlowSub::Wait { run_id, timeout } => f::flow_wait(&run_id, timeout),
             FlowSub::List => f::flow_list(),
@@ -185,7 +185,7 @@ pub fn execute(group: Group, yes: bool) -> Res<CmdOut> {
             if !skills {
                 Err(BackendError::new("BAD_ARGS", "请显式指定 --skills"))
             } else {
-                guide_cmds::install_skills(global, yes)
+                guide_cmds::install_skills(global)
             }
         }
         Group::Mcp {

@@ -44,12 +44,12 @@ xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动�
 
 | Skill | 适用场景 |
 | --- | --- |
-| `xbot-cli-doc` | 查询 CLI 命令、输出契约、客户端兼容、运行已有流程 |
+| `xbot-cli` | 查询 CLI 命令、输出契约、客户端兼容、运行已有流程 |
 | `xbot-activity-dev` | 新建影刀指令 / 指令集、规划 In/Out 参数、配置中文面板与验收 |
 | `xbot-activity-fix` | 排查已有指令故障、修复失效定位器、维护既有文案 / 开关 / 分组 |
 
-- 写入前会统一检查文件冲突；如需覆盖已有定制内容，确认差异后显式加 `--yes`。
-- 检测到旧版 `xbot-app-dev` / `xbot-development-standards` 目录时，会自动整目录备份到 `.agents/skill-backups/` 后再安装。
+- 重新运行会强制覆盖已安装的内置 Skill 目录（同时清理旧版残留文件，无需额外传 `--yes`）。
+- 检测到旧版 `xbot-app-dev` / `xbot-development-standards` / `xbot-cli-doc` 目录时，会自动整目录备份到 `.agents/skill-backups/` 后再安装。
 
 ---
 

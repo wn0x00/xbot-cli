@@ -1,6 +1,6 @@
 ---
 name: xbot-activity-dev
-description: 新建影刀指令、指令集或扩展业务能力时使用，安排并跟踪开发任务，规范 In/Out、业务代码、中文面板、公开入口和验收。已有指令的故障及文案、开关、分组维护使用 xbot-activity-fix；CLI 用法查 xbot-cli-doc。
+description: 新建影刀指令、指令集或扩展业务能力时使用，安排并跟踪开发任务，规范 In/Out、业务代码、中文面板、公开入口和验收。已有指令的故障及文案、开关、分组维护使用 xbot-activity-fix；CLI 用法查 xbot-cli。
 ---
 
 # 影刀指令开发规范
@@ -39,7 +39,7 @@ description: 新建影刀指令、指令集或扩展业务能力时使用，安�
 
 保持一个指令对应可理解的业务动作，相近操作可用少量枚举合并。需要文案、公开状态或分组配置时，只读 [元数据参考](references/metadata.md) 的对应章节；源码小修不强加全套元数据流程。不凭开发机解释器推断影刀引擎，未确认时沿用 Python 3.7 兼容语法。
 
-已有指令报错先走 [维护流程](../xbot-activity-fix/SKILL.md)，确认补丁涉及哪个契约后再读本文件；命令用法查 [xbot-cli-doc](../xbot-cli-doc/SKILL.md)。
+已有指令报错先走 [维护流程](../xbot-activity-fix/SKILL.md)，确认补丁涉及哪个契约后再读本文件；命令用法查 [xbot-cli](../xbot-cli/SKILL.md)。
 
 <a id="contract"></a>
 ## 参数与中文面板
@@ -90,7 +90,7 @@ python -B -X utf8 assets/activity-test.py -v
 - Windows 核对业务程序、进程实例、窗口和控件；限制树遍历区域/深度/节点/时间。实时控件推导点击点，不固化旧坐标、PID/HWND 或 UIA RuntimeId；不关闭无关窗口来解除遮挡。
 - 应用依赖通过 `python package` 管理并保存约束，不用系统 pip。文件须核验真实格式和必要解码，不换扩展名冒充格式、不覆盖已有文件；临时资源明确生命周期。
 
-命令细节按 [CLI 参考](../xbot-cli-doc/references/operations.md)，已有网页或原生定位故障分别读 fix 的 [Web](../xbot-activity-fix/references/web-repair.md)／[Windows](../xbot-activity-fix/references/windows-repair.md)，无需预先加载两份。
+命令细节按 [CLI 参考](../xbot-cli/references/operations.md)，已有网页或原生定位故障分别读 fix 的 [Web](../xbot-activity-fix/references/web-repair.md)／[Windows](../xbot-activity-fix/references/windows-repair.md)，无需预先加载两份。
 
 ## 规格与验收模板
 

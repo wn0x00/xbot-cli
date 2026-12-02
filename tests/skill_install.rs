@@ -45,7 +45,7 @@ impl Scratch {
 
     fn skill_root(&self, global: bool) -> PathBuf {
         let base = if global { &self.home } else { &self.workspace };
-        base.join(".agents").join("skills").join("xbot-cli-doc")
+        base.join(".agents").join("skills").join("xbot-cli")
     }
 }
 
@@ -91,14 +91,13 @@ fn assert_complete(output: Output, installed: &Path) {
     assert_eq!(result["ok"], true);
     assert_eq!(result["data"]["installed"], true);
     assert_eq!(result["data"]["path"], installed.to_string_lossy().as_ref());
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("skills/xbot-cli-doc");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("skills/xbot-cli");
     assert_resources(&result["data"], &source, installed);
     let skills = result["data"]["skills"].as_array().unwrap();
     assert_eq!(skills.len(), 3);
-    for (entry, name) in
-        skills
-            .iter()
-            .zip(["xbot-cli-doc", "xbot-activity-dev", "xbot-activity-fix"])
+    for (entry, name) in skills
+        .iter()
+        .zip(["xbot-cli", "xbot-activity-dev", "xbot-activity-fix"])
     {
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("skills")
@@ -161,61 +160,60 @@ fn global_install_uses_the_isolated_home() {
 }
 
 #[test]
-fn template_conflict_is_detected_before_any_write_and_explicit_overwrite_restores_it() {
+fn reinstall_force_overwrites_customizations_and_removes_stale_files_without_yes() {
     let scratch = Scratch::new();
     let installed = scratch.skill_root(false);
     assert_complete(
         scratch.invoke(&["install", "--skills", "--json"]),
         &installed,
     );
-    let missing = installed.join("SKILL.md");
-    fs::remove_file(&missing).unwrap();
-    let customized = installed
-        .parent()
-        .unwrap()
-        .join("xbot-activity-fix/assets/locator-registry.json");
-    let local_content = b"local template customization\n";
-    fs::write(&customized, local_content).unwrap();
+    let skills_root = installed.parent().unwrap();
+    fs::write(installed.join("SKILL.md"), "local override\n").unwrap();
+    fs::create_dir_all(installed.join("agents")).unwrap();
+    fs::write(installed.join("agents/openai.yaml"), "stale\n").unwrap();
 
-    let output = scratch.invoke(&["install", "--skills", "--json"]);
-    assert_eq!(output.status.code(), Some(5));
-    assert!(output.stdout.is_empty());
-    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
-    assert_eq!(error["error"]["code"], "SKILL_CONFLICT");
-    assert!(
-        !missing.exists(),
-        "preflight conflict must not partially install files"
-    );
-    assert_eq!(fs::read(&customized).unwrap(), local_content);
+    let dev_customized = skills_root.join("xbot-activity-dev/scripts/check_metadata.py");
+    fs::write(&dev_customized, b"# local checker customization\n").unwrap();
+    fs::create_dir_all(skills_root.join("xbot-activity-dev/agents")).unwrap();
+    fs::write(
+        skills_root.join("xbot-activity-dev/agents/openai.yaml"),
+        "stale\n",
+    )
+    .unwrap();
+
+    let fix_customized = skills_root.join("xbot-activity-fix/assets/locator-registry.json");
+    fs::write(&fix_customized, b"local template customization\n").unwrap();
+    fs::write(skills_root.join("xbot-activity-fix/stale.txt"), "stale\n").unwrap();
+
     assert_complete(
-        scratch.invoke(&["install", "--skills", "--yes", "--json"]),
+        scratch.invoke(&["install", "--skills", "--json"]),
         &installed,
     );
+    assert!(!installed.join("agents").exists());
+    assert!(!skills_root.join("xbot-activity-dev/agents").exists());
+    assert!(!skills_root.join("xbot-activity-fix/stale.txt").exists());
 }
 
 #[test]
-fn development_conflict_prevents_writes_to_any_skill() {
+fn reinstall_force_overwrites_even_with_legacy_directories_present() {
     let scratch = Scratch::new();
     let installed = scratch.skill_root(false);
-    let standards = installed.parent().unwrap().join("xbot-activity-dev");
-    let customized = standards.join("scripts/check_metadata.py");
-    fs::create_dir_all(customized.parent().unwrap()).unwrap();
-    let local_content = b"# local checker customization\n";
-    fs::write(&customized, local_content).unwrap();
+    let old = installed.parent().unwrap().join("xbot-cli-doc");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("SKILL.md"), "legacy xbot-cli-doc").unwrap();
+    fs::create_dir_all(&installed).unwrap();
+    fs::write(installed.join("SKILL.md"), "old xbot-cli customization").unwrap();
 
     let output = scratch.invoke(&["install", "--skills", "--json"]);
-    assert_eq!(output.status.code(), Some(5));
-    assert!(output.stdout.is_empty());
-    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
-    assert_eq!(error["error"]["code"], "SKILL_CONFLICT");
-    assert!(!installed.exists(), "the other skill must not be installed");
-    assert!(!standards.join("SKILL.md").exists());
-    assert_eq!(fs::read(&customized).unwrap(), local_content);
-
-    assert_complete(
-        scratch.invoke(&["install", "--skills", "--yes", "--json"]),
-        &installed,
-    );
+    assert_complete(output, &installed);
+    assert!(!old.exists());
+    assert!(installed
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("skill-backups")
+        .exists());
 }
 
 #[test]
@@ -237,7 +235,7 @@ fn migration_preserves_legacy_customizations_outside_discovery_and_is_repeatable
         let scratch = Scratch::new();
         let installed = scratch.skill_root(global);
         let skills_root = installed.parent().unwrap();
-        for name in ["xbot-app-dev", "xbot-development-standards"] {
+        for name in ["xbot-app-dev", "xbot-development-standards", "xbot-cli-doc"] {
             let original = skills_root.join(name);
             fs::create_dir_all(original.join("custom")).unwrap();
             fs::write(original.join("SKILL.md"), name).unwrap();
@@ -251,12 +249,13 @@ fn migration_preserves_legacy_customizations_outside_discovery_and_is_repeatable
         preview.push("--dry-run");
         assert!(scratch.invoke(&preview).status.success());
         assert!(skills_root.join("xbot-app-dev").exists());
+        assert!(skills_root.join("xbot-cli-doc").exists());
         assert!(!skills_root.parent().unwrap().join("skill-backups").exists());
 
         let output = scratch.invoke(&args);
         let result: Value = serde_json::from_slice(&output.stdout).unwrap();
         let backups = result["data"]["backups"].as_array().unwrap();
-        assert_eq!(backups.len(), 2);
+        assert_eq!(backups.len(), 3);
         for backup in backups {
             let original = Path::new(backup["original"].as_str().unwrap());
             let archived = Path::new(backup["path"].as_str().unwrap());
@@ -277,30 +276,6 @@ fn migration_preserves_legacy_customizations_outside_discovery_and_is_repeatable
         assert_eq!(result["data"]["backups"], serde_json::json!([]));
         assert_complete(repeated, &installed);
     }
-}
-
-#[test]
-fn new_skill_conflict_leaves_legacy_directories_in_place() {
-    let scratch = Scratch::new();
-    let installed = scratch.skill_root(false);
-    let old = installed.parent().unwrap().join("xbot-app-dev");
-    fs::create_dir_all(&old).unwrap();
-    fs::write(old.join("SKILL.md"), "legacy customization").unwrap();
-    fs::create_dir_all(&installed).unwrap();
-    fs::write(installed.join("SKILL.md"), "new customization").unwrap();
-    let output = scratch.invoke(&["install", "--skills", "--json"]);
-    assert_eq!(output.status.code(), Some(5));
-    assert_eq!(
-        fs::read_to_string(old.join("SKILL.md")).unwrap(),
-        "legacy customization"
-    );
-    assert!(!installed
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("skill-backups")
-        .exists());
 }
 
 #[test]

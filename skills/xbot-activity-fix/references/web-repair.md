@@ -1,6 +1,6 @@
 # Web 定位维护
 
-目录：[诊断与兼容](#diagnosis) · [用途分析](#usage) · [单元素 helper](#single) · [集合 helper](#collection) · [验收](#acceptance)。进入前先按 [主文件](../SKILL.md#元素故障分流) 核实失败接收对象属于 Web；连接、快照/ref 和 CLI 语法见 [操作参考](../../xbot-cli-doc/references/operations.md#web)。
+目录：[诊断与兼容](#diagnosis) · [用途分析](#usage) · [单元素 helper](#single) · [集合 helper](#collection) · [验收](#acceptance)。进入前先按 [主文件](../SKILL.md#元素故障分流) 核实失败接收对象属于 Web；连接、快照/ref 和 CLI 语法见 [操作参考](../../xbot-cli/references/operations.md#web)。
 
 ## 先选适用路径
 

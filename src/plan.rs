@@ -90,11 +90,11 @@ impl PreparedCommand {
             .with_hint("先使用 --dry-run 检查目标和影响；取得明确同意后追加 --yes")
     }
 
-    pub fn execute(self, yes: bool) -> Res<CmdOut> {
+    pub fn execute(self) -> Res<CmdOut> {
         match self.operation {
             Operation::PythonPackage(command) => command.execute(),
             Operation::Platform(command) => command.execute(),
-            Operation::Command(group) => commands::execute(group, yes),
+            Operation::Command(group) => commands::execute(group),
             Operation::TaskRun {
                 app_id,
                 inputs,

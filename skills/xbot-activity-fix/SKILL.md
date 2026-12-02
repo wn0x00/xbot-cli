@@ -1,11 +1,11 @@
 ---
 name: xbot-activity-fix
-description: 调查或维护已有影刀指令、指令集及调用流程时使用，安排并跟踪诊断、复现、最小修复、验证和恢复任务，也处理既有文案、启用禁用、分组调整。新增指令或扩展业务能力使用 xbot-activity-dev；CLI 用法查 xbot-cli-doc。
+description: 调查或维护已有影刀指令、指令集及调用流程时使用，安排并跟踪诊断、复现、最小修复、验证和恢复任务，也处理既有文案、启用禁用、分组调整。新增指令或扩展业务能力使用 xbot-activity-dev；CLI 用法查 xbot-cli。
 ---
 
 # 影刀指令维护与修复
 
-依据真实故障版本、入口、输入和业务状态恢复预期行为。命令查 [xbot-cli-doc](../xbot-cli-doc/SKILL.md)，补丁涉及参数、代码或公开契约时只读 [开发规范](../xbot-activity-dev/SKILL.md) 的相关部分，不因报错直接重写指令。
+依据真实故障版本、入口、输入和业务状态恢复预期行为。命令查 [xbot-cli](../xbot-cli/SKILL.md)，补丁涉及参数、代码或公开契约时只读 [开发规范](../xbot-activity-dev/SKILL.md) 的相关部分，不因报错直接重写指令。
 
 <a id="tasks"></a>
 ## 先安排维护任务，再操作

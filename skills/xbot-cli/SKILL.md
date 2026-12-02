@@ -1,5 +1,5 @@
 ---
-name: xbot-cli-doc
+name: xbot-cli
 description: 查询或使用 xbot-cli 的功能、命令、参数、输出和客户端兼容时使用，覆盖应用与流程读写、sync 关闭设计器、运行任务、依赖及 Web/Windows 操作。指令开发规范和已有指令故障分别交给 xbot-activity-dev、xbot-activity-fix。
 ---
 
@@ -33,7 +33,7 @@ xbot-cli schema flow source read
 | `tool studio / browser` | 底层工具 list/schema/call；必须再发现具体工具的契约 |
 | `wiki` | 旧版 SDK 资料；copilot 改查客户端实际 API 定义 |
 | `oapi` | 企业 API 的认证、机器人、任务、调度等；用户明确选择时使用 |
-| `install / update` | 当前包的 skill 安装和 CLI 更新；查现场清单，不隐式覆盖或升级 |
+| `install / update` | 当前包的 skill 安装（重新安装会强制覆盖现有 Skill）和 CLI 更新；update 不隐式升级 |
 
 常用命令、参数批次、VisualFlow、MCP 差异及 Web/Windows 示例统一放在 [操作参考](references/operations.md)。只查询一个命令时先用叶命令 help/schema；需要后端差异或完整步骤时再读对应章节。缺少命令时说明能力差异，不编造 flag；没有通用 `xbot-cli repair` 命令。
 
