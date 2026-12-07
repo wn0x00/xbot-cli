@@ -21,7 +21,7 @@ const FLOW_PARAMETERS: &str = include_str!("../../docs/flow-parameters.md");
 const TOPICS: &[(&str, &str, &str)] = &[
     ("cli-doc", "xbot-cli 使用方式、功能与注意事项", CLI_DOC),
     ("activity-dev", "指令开发规范、任务清单与模板", ACTIVITY_DEV),
-    ("activity-fix", "指令维护规范、任务清单与操作", ACTIVITY_FIX),
+    ("activity-fix", "指令维护流程、兼容与验收", ACTIVITY_FIX),
     (
         "activity-metadata",
         "文案、公开状态与模块分组的修改步骤",
@@ -312,6 +312,10 @@ fn install_with_legacy_backup(
 fn cli_doc_files() -> Vec<(&'static str, &'static str)> {
     vec![
         (
+            "openai.yaml",
+            include_str!("../../skills/xbot-cli/openai.yaml"),
+        ),
+        (
             "references/operations.md",
             include_str!("../../skills/xbot-cli/references/operations.md"),
         ),
@@ -322,20 +326,8 @@ fn cli_doc_files() -> Vec<(&'static str, &'static str)> {
 fn activity_dev_files() -> Vec<(&'static str, &'static str)> {
     vec![
         (
-            "assets/activity-entry.py",
-            include_str!("../../skills/xbot-activity-dev/assets/activity-entry.py"),
-        ),
-        (
-            "assets/activity-test.py",
-            include_str!("../../skills/xbot-activity-dev/assets/activity-test.py"),
-        ),
-        (
-            "assets/flow-params.example.json",
-            include_str!("../../skills/xbot-activity-dev/assets/flow-params.example.json"),
-        ),
-        (
-            "assets/metadata-policy.example.json",
-            include_str!("../../skills/xbot-activity-dev/assets/metadata-policy.example.json"),
+            "openai.yaml",
+            include_str!("../../skills/xbot-activity-dev/openai.yaml"),
         ),
         (
             "references/metadata.md",
@@ -350,10 +342,6 @@ fn activity_dev_files() -> Vec<(&'static str, &'static str)> {
             include_str!("../../skills/xbot-activity-dev/scripts/check_metadata.py"),
         ),
         (
-            "scripts/test_check_metadata.py",
-            include_str!("../../skills/xbot-activity-dev/scripts/test_check_metadata.py"),
-        ),
-        (
             "SKILL.md",
             include_str!("../../skills/xbot-activity-dev/SKILL.md"),
         ),
@@ -363,28 +351,8 @@ fn activity_dev_files() -> Vec<(&'static str, &'static str)> {
 fn activity_fix_files() -> Vec<(&'static str, &'static str)> {
     vec![
         (
-            "assets/acceptance-case.json",
-            include_str!("../../skills/xbot-activity-fix/assets/acceptance-case.json"),
-        ),
-        (
-            "assets/collection-analysis.json",
-            include_str!("../../skills/xbot-activity-fix/assets/collection-analysis.json"),
-        ),
-        (
-            "assets/locator-registry.json",
-            include_str!("../../skills/xbot-activity-fix/assets/locator-registry.json"),
-        ),
-        (
-            "assets/repair-contract.json",
-            include_str!("../../skills/xbot-activity-fix/assets/repair-contract.json"),
-        ),
-        (
-            "assets/repair-plan.json",
-            include_str!("../../skills/xbot-activity-fix/assets/repair-plan.json"),
-        ),
-        (
-            "assets/usage-analysis.json",
-            include_str!("../../skills/xbot-activity-fix/assets/usage-analysis.json"),
+            "openai.yaml",
+            include_str!("../../skills/xbot-activity-fix/openai.yaml"),
         ),
         (
             "references/web-repair.md",

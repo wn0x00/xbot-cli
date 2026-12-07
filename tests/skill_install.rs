@@ -181,9 +181,15 @@ fn reinstall_force_overwrites_customizations_and_removes_stale_files_without_yes
     )
     .unwrap();
 
-    let fix_customized = skills_root.join("xbot-activity-fix/assets/locator-registry.json");
+    let fix_customized = skills_root.join("xbot-activity-fix/references/web-repair.md");
     fs::write(&fix_customized, b"local template customization\n").unwrap();
     fs::write(skills_root.join("xbot-activity-fix/stale.txt"), "stale\n").unwrap();
+    fs::create_dir_all(skills_root.join("xbot-activity-fix/assets")).unwrap();
+    fs::write(
+        skills_root.join("xbot-activity-fix/assets/locator-registry.json"),
+        "stale\n",
+    )
+    .unwrap();
 
     assert_complete(
         scratch.invoke(&["install", "--skills", "--json"]),
@@ -192,6 +198,7 @@ fn reinstall_force_overwrites_customizations_and_removes_stale_files_without_yes
     assert!(!installed.join("agents").exists());
     assert!(!skills_root.join("xbot-activity-dev/agents").exists());
     assert!(!skills_root.join("xbot-activity-fix/stale.txt").exists());
+    assert!(!skills_root.join("xbot-activity-fix/assets").exists());
 }
 
 #[test]
