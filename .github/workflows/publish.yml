@@ -63,9 +63,9 @@ jobs:
 
       - name: Test development Skill checker and template
         run: |
-          python -B skills/xbot-activity-dev/scripts/test_check_metadata.py
+          python -B -X utf8 tests/skill/test_metadata.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B skills/xbot-activity-dev/assets/activity-test.py -v
+          python -B -X utf8 tests/skill/test_activity_example.py -v
 
       - name: Test UIA tree traversal without live providers
         run: python -B tests/win32_snapshot_collect.py

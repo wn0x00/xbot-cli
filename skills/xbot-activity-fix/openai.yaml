@@ -1,0 +1,6 @@
+# 用途：保存本 Skill 的界面名称、简介和默认提示词；按项目约定存于根目录。
+# Codex 标准读取路径为 agents/openai.yaml；此处保留配置内容，不保证自动加载。
+interface:
+  display_name: "影刀指令维护与修复"
+  short_description: "维护影刀指令，保护编码及未授权配置，核对新增参数文案并验证修复"
+  default_prompt: "使用 $xbot-activity-fix 维护这项影刀指令，禁止改编码，保持未获授权的名称、开关和分组不变，新增参数须完善所属指令文案并验证。"

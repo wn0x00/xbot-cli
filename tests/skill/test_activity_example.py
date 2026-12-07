@@ -1,34 +1,16 @@
-"""离线测试同目录 activity-entry.py；直接运行本文件时才执行测试。
-
-应用内复用时复制为 test_normalize_text.py，正式模块为 normalize_text.py；
-使用相对导入，显式运行所需测试，不注册公开指令或接入正常主流程。
-本例只处理文本，无真实业务写动作；离线通过不代表客户端验收完成。
-"""
+"""离线验证开发 Skill 中可复制的入口示例；不连接客户端。"""
 
 import unittest
 
-if __package__:
-    import importlib
+from pathlib import Path
+import re
+import types
 
-    package = importlib.import_module(__package__)
-    missing_binding = object()
-    previous_binding = vars(package).get("normalize_text", missing_binding)
-    try:
-        # 显式载入业务模块，并保留包上同名的公开包装函数。
-        activity_module = importlib.import_module(".normalize_text", __package__)
-    finally:
-        if previous_binding is not missing_binding:
-            setattr(package, "normalize_text", previous_binding)
-else:
-    import importlib.util
-    from pathlib import Path
-
-    source_path = Path(__file__).with_name("activity-entry.py")
-    if not source_path.is_file():
-        source_path = Path(__file__).with_name("normalize_text.py")
-    source_spec = importlib.util.spec_from_file_location("activity_example", str(source_path))
-    activity_module = importlib.util.module_from_spec(source_spec)
-    source_spec.loader.exec_module(activity_module)
+skill_path = Path(__file__).resolve().parents[2] / "skills/xbot-activity-dev/SKILL.md"
+example = skill_path.read_text(encoding="utf-8").split('<a id="entry-example"></a>', 1)[1]
+source = re.search(r"```python\n(.*?)\n```", example, re.S).group(1)
+activity_module = types.ModuleType("activity_example")
+exec(compile(source, str(skill_path), "exec"), activity_module.__dict__)
 
 
 class NormalizeTextTests(unittest.TestCase):
