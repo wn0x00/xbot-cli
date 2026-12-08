@@ -1,5 +1,5 @@
 {
-  "_comment": "CLI 内置模板集合：maintenance export 按名称导出单项到新文件；模板示例须按真实证据填写，不构成授权或验收，不随 Skills 安装。",
+  "_comment": "CLI 内置模板集合：maintain export 按名称导出单项到新文件；模板示例须按真实证据填写，不构成授权或验收，不随 Skills 安装。",
   "activity-parameters": [
     {
       "op": "upsert",

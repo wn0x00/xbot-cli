@@ -221,7 +221,7 @@ pub fn prepare(group: Group) -> Res<PreparedCommand> {
         other => other,
     };
     match group {
-        Group::Maintenance(sub) => {
+        Group::Maintain(sub) => {
             let command = crate::maintenance::prepare(sub)?;
             Ok(PreparedCommand {
                 preview: Some(command.preview.clone()),

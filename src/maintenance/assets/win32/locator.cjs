@@ -240,7 +240,7 @@ if (require.main === module) {
       normalize: ["input", "observation-id"], capture: ["snapshot", "index", "purpose", "conversation"],
       redact: ["snapshot", "allow-names"], query: ["snapshot", "asset"], repair: ["snapshot", "asset"],
     }[mode];
-    if (!keys) stop("BAD_ARGS", "Use maintenance windows normalize|capture|redact|query|repair");
+    if (!keys) stop("BAD_ARGS", "Use maintain windows normalize|capture|redact|query|repair");
     const options = {};
     for (let i = 0; i < argv.length; i += 2) {
       const key = argv[i].replace(/^--/, "");

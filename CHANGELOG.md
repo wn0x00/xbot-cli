@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [0.12.6](https://github.com/wn0x00/xbot-cli/compare/v0.12.5...v0.12.6) (2026-12-08)
+
+v0.12.6 — CLI 内置维护能力，Skills 只保留规范与流程
+
+- 新增 `xbot-cli maintain`，内置元数据基线与契约检查、Web 用途分析和定位诊断 / 修复提议、Windows 单控件定位与 UIA 维护；统一帮助、schema、预览和结果输出。
+- 将原 Skill 中的 JS / Python 实现移入 CLI 内嵌资源，按次展开执行并清理；运行维护能力无需安装 Skills，保留解释器选择、超时和交互授权检查。
+- 通过 `maintain resources/export` 查看并导出 13 项模板与应用模块；完整 VisualFlow 调用对照通过 `guide flow-mapping` 按需读取。
+- 三份内置 Skill 精简为 10 个 Markdown / YAML 文件，仅保留规范、操作流程和根目录元数据；保留已有编码保护、名称 / 开关 / 分组授权及新增指令与参数的文案验收要求。
+- 移除可选 `integrations/guanzhuagent/skills/guanzhuagent-task` 及文档入口，同步更新维护用法、打包验证和 CI 检查。
+
 ## [0.12.5](https://github.com/wn0x00/xbot-cli/compare/v0.12.4...v0.12.5) (2026-12-07)
 
 v0.12.5 — 精简开发维护 Skill，强化编码保护与文案验收

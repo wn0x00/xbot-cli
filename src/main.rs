@@ -42,7 +42,7 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<CmdOut> {
             ));
         }
     }
-    if let Group::Maintenance(ref mut command) = group {
+    if let Group::Maintain(ref mut command) = group {
         command.expected_app = cli.expect_app.clone();
     }
     let plan = plan::prepare(group)?;

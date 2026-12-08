@@ -19,9 +19,9 @@
 | 路径 | 必要环境与输入 | 入口和产物 | 缺条件时的下一步 |
 | --- | --- | --- | --- |
 | 普通常规诊断 | 真实失败调用、原身份与当前对象证据；现场 CLI/SDK 契约 | 原调用/日志和按需 DOM 观察 → 根因或待核实项 | 补调用链、前置和目标证据；不先装 helper 依赖 |
-| 用途分析 | Node、Python 3.8+ AST、实际原生 CLI、原流程及历史资产 | maintenance web usage capture/validate → input、analysis、receipt | 动态/封装或 VisualFlow 未适配时保留人工分析结论；不能伪造自动放行 |
-| 受控单元素提议 | Node 有 `stripTypeScriptTypes`、指定哈希的本地 ROBULA+ 源码、在线 Web 通道、data-contract-v1 及可信历史身份；propose/revalidate 需有效 usage receipt | maintenance web → 采集/提议/即时复核 JSON，均不动作或修改应用，证据写入 --out 新文件 | 缺源码/能力/页面适配时标该 helper 受阻；继续可靠常规诊断，不伪造属性或更换上游 |
-| 普通 DOM 集合 | 应用 xbot SDK、原 browser 对象、独立完整键清单与逐键字段合同 | maintenance export collection-module 导出的函数 → 只读证据；传 Flow Out 用 public_result | 无独立覆盖来源先补清单；frame/Shadow 集合需另适配，不改成 single |
+| 用途分析 | Node、Python 3.8+ AST、实际原生 CLI、原流程及历史资产 | maintain web usage capture/validate → input、analysis、receipt | 动态/封装或 VisualFlow 未适配时保留人工分析结论；不能伪造自动放行 |
+| 受控单元素提议 | Node 有 `stripTypeScriptTypes`、指定哈希的本地 ROBULA+ 源码、在线 Web 通道、data-contract-v1 及可信历史身份；propose/revalidate 需有效 usage receipt | maintain web → 采集/提议/即时复核 JSON，均不动作或修改应用，证据写入 --out 新文件 | 缺源码/能力/页面适配时标该 helper 受阻；继续可靠常规诊断，不伪造属性或更换上游 |
+| 普通 DOM 集合 | 应用 xbot SDK、原 browser 对象、独立完整键清单与逐键字段合同 | maintain export collection-module 导出的函数 → 只读证据；传 Flow Out 用 public_result | 无独立覆盖来源先补清单；frame/Shadow 集合需另适配，不改成 single |
 
 `node -p "typeof require('node:module').stripTypeScriptTypes"` 可离线检查所需 Node 能力；`function` 仅证明该 API 存在。`--help` 不验证第三方源码、浏览器在线或目标适配。helper 返回提议后，仍须完成实际写入、原入口运行、业务验收与临时恢复。
 
@@ -56,14 +56,14 @@
 | collection_then_single | 先查集合再选一个，仍需修复集合；位置选择另审，参考解析器拒绝 |
 | mixed / unknown | 拆分真实失败调用点或补证据，不改共享定位 |
 
-历史匹配数为一、变量名或当前零匹配不能决定用途。Agent 根据 [定位用途分析模板](#usage-template) 填分类、consumer、相关调用点、逐行原文、理由和真实缺口，不改 observations 迎合结论。用 maintenance export usage-analysis 导出新 JSON 文件，按真实证据填写；Markdown 不能当 CLI 输入。
+历史匹配数为一、变量名或当前零匹配不能决定用途。Agent 根据 [定位用途分析模板](#usage-template) 填分类、consumer、相关调用点、逐行原文、理由和真实缺口，不改 observations 迎合结论。用 maintain export usage-analysis 导出新 JSON 文件，按真实证据填写；Markdown 不能当 CLI 输入。
 
 在任意目录使用 CLI，输出均用新路径：
 
 ```powershell
-xbot-cli maintenance web usage capture --flow <flow-id> --locator '<原XPath>' --asset <历史资产.json> --expect-app <app-id> --out <usage-input.json>
-# 用 maintenance export usage-analysis --out analysis.json 取得模板，读取完整 source/observations 后填写。
-xbot-cli maintenance web usage validate --input <usage-input.json> --analysis <analysis.json> --out <usage-receipt.json>
+xbot-cli maintain web usage capture --flow <flow-id> --locator '<原XPath>' --asset <历史资产.json> --expect-app <app-id> --out <usage-input.json>
+# 用 maintain export usage-analysis --out analysis.json 取得模板，读取完整 source/observations 后填写。
+xbot-cli maintain web usage validate --input <usage-input.json> --analysis <analysis.json> --out <usage-receipt.json>
 ```
 
 资产须包含失败原表达式的真实已验证关联，无 asset 可分析但不能放行修复。调用点 ID 为 `py:行:列`（行 1 起、列 0 起），只有已对应真实失败调用才用 --callsite 缩小范围，不能排除集合调用取巧。propose/revalidate 必须带 --usage-analysis 并回读原流程；source_sha256、资产或分析变化使旧 receipt 作废。
@@ -77,14 +77,14 @@ USAGE_CONTEXT_CAPTURED 仅有材料，USAGE_ANALYZED 仅证据一致；只有 si
 
 原身份契约参考 [元素身份契约模板](#identity-template)：页面 origin/path、业务 query/hash 与记录 ID、目标业务键/tag/role/动作、行/区域/工作流/活动弹窗、每层 frame 的路径/业务键、host 层级、就绪/权限状态、历史候选、资产版本及共享引用、动作影响/幂等/对账。origin/depth 或标签名不足以识别上下文。
 
-`maintenance web` 只读调用 status、flow get、web snapshot/eval，不点击、改流程或建库；已集成到 xbot-cli maintenance web，内部固定调用当前 CLI，输出不覆盖。受控适配 data-contract-v1 依赖页面 data-app/page-id/record-id/page-state、元素 data-business-key、区域 data-region/record-id/workflow-key/dialog-id、frame-key/host-key，默认 query 的 record 和完整 hash 参与身份。**不适配任意站点，不注入这些属性伪造合同**；实际站点需要可信等价适配。
+`maintain web` 只读调用 status、flow get、web snapshot/eval，不点击、改流程或建库；已集成到 xbot-cli maintain web，内部固定调用当前 CLI，输出不覆盖。受控适配 data-contract-v1 依赖页面 data-app/page-id/record-id/page-state、元素 data-business-key、区域 data-region/record-id/workflow-key/dialog-id、frame-key/host-key，默认 query 的 record 和完整 hash 参与身份。**不适配任意站点，不注入这些属性伪造合同**；实际站点需要可信等价适配。
 
 ```powershell
-xbot-cli maintenance web --help
-xbot-cli maintenance web capture --profile data-contract-v1 --ref <当前ref> --robula-source <index.ts> --out <新资产.json>
-xbot-cli maintenance web diagnose --asset <资产.json> --robula-source <index.ts> --out <诊断.json>
-xbot-cli maintenance web propose --asset <资产.json> --usage-analysis <usage-receipt.json> --robula-source <index.ts> --out <提议.json>
-xbot-cli maintenance web revalidate --asset <资产.json> --usage-analysis <usage-receipt.json> --plan <提议.json> --robula-source <index.ts> --out <复核.json>
+xbot-cli maintain web --help
+xbot-cli maintain web capture --profile data-contract-v1 --ref <当前ref> --robula-source <index.ts> --out <新资产.json>
+xbot-cli maintain web diagnose --asset <资产.json> --robula-source <index.ts> --out <诊断.json>
+xbot-cli maintain web propose --asset <资产.json> --usage-analysis <usage-receipt.json> --robula-source <index.ts> --out <提议.json>
+xbot-cli maintain web revalidate --asset <资产.json> --usage-analysis <usage-receipt.json> --plan <提议.json> --robula-source <index.ts> --out <复核.json>
 ```
 
 capture 适用于正常时建立真实基线；已失效且无历史身份时返回 REVIEW_REQUIRED_NO_IDENTITY_BASELINE，不能拿新 capture 冒充历史。人工方案和登记分别参考 [定位修复方案模板](#repair-template)、[定位兼容登记模板](#compatibility-template)；`revalidate --plan` 仍使用 `propose` 实际生成的提议 JSON。
@@ -114,7 +114,7 @@ iframe 使用逐文档 segments，open ShadowRoot 使用 `/xbotShadowRoot` 影�
 
 集合用于 collection/collection_then_single，不把集合缩成唯一节点交单元素引擎。先按 [集合完整性分析模板](#collection-template) 从源码反推区域、成员键、字段、过滤/排序/遍历、空集含义及 dependent_locators，区分直接事实、推断和缺口；成员分支名称或历史数量不是全量清单。
 
-`maintenance export collection-module` 导出的应用模块 是普通 DOM 只读参考模块，由 maintenance export collection-module 导出供应用调用，不是自动补丁器。Agent 在读取真实证据后构造字典并在目标应用用已核实的 browser 对象调用：
+`maintain export collection-module` 导出的应用模块 是普通 DOM 只读参考模块，由 maintain export collection-module 导出供应用调用，不是自动补丁器。Agent 在读取真实证据后构造字典并在目标应用用已核实的 browser 对象调用：
 
 | 字段 | 必要内容 |
 | --- | --- |
@@ -137,7 +137,7 @@ locator 为 `{kind:"xpath",value:"...",version:"old"}`；原子审计当前只�
 
 **只读集合最小合同示例：** 导出模板说明实际解析器字段，业务键/属性/XPath 都是虚构样本，不是对真实站点的已验证定位。使用前用独立来源填入完整 keys 与 expected_by_key，保留真实缺口，不能照抄 uncertainties=[]。
 
-使用 `xbot-cli maintenance export collection-contract --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
+使用 `xbot-cli maintain export collection-contract --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
 
 此例无动作字段，仅用于读取。单个版本可以作为最小起点，兼容修复须加入真实验证的旧/新 variants；same_region_union 不能合并不同区域。复用 helper 函数时传入已确认业务页面对象；脚本内演示 main 会新建 edge 页面，不能不经适配拿它代替原流程的登录态和对象来源。
 
@@ -176,18 +176,18 @@ locator 为 `{kind:"xpath",value:"...",version:"old"}`；原子审计当前只�
 ## 按需使用的记录模板
 
 <!-- 用途：集中保存定位维护的六种记录格式，避免单独分散文件；只阅读当前步骤引用的模板。 -->
-模板用于整理真实证据，不是自动执行配置或授权。需要 CLI JSON 输入时，通过 maintenance export 导出对应格式并填写；不要把整个 Markdown 当输入。
+模板用于整理真实证据，不是自动执行配置或授权。需要 CLI JSON 输入时，通过 maintain export 导出对应格式并填写；不要把整个 Markdown 当输入。
 
 <a id="usage-template"></a>
 <!-- 用途：记录原流程中定位的真实消费方式，判断单元素、集合或混合用途；供 Agent 分析后填写。 -->
 
 ### 定位用途分析模板
 
-在读取原调用链和 `maintenance web usage capture` 产物后使用，记录分类、调用点、源码证据、判断理由和缺口。
+在读取原调用链和 `maintain web usage capture` 产物后使用，记录分类、调用点、源码证据、判断理由和缺口。
 
-需要脚本校验时，用 maintenance export usage-analysis 导出到工程外新建的 `analysis.json`，依据真实材料填写，再传给 `maintenance web usage validate --analysis`。Markdown 文件本身不能作为脚本输入；未填写的模板不是已完成分析，也不能放行修复。
+需要脚本校验时，用 maintain export usage-analysis 导出到工程外新建的 `analysis.json`，依据真实材料填写，再传给 `maintain web usage validate --analysis`。Markdown 文件本身不能作为脚本输入；未填写的模板不是已完成分析，也不能放行修复。
 
-使用 `xbot-cli maintenance export usage-analysis --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
+使用 `xbot-cli maintain export usage-analysis --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
 
 <a id="identity-template"></a>
 <!-- 用途：整理目标元素的业务身份、页面上下文和动作边界，作为定位修复的证据检查模板。 -->
@@ -198,7 +198,7 @@ locator 为 `{kind:"xpath",value:"...",version:"old"}`；原子审计当前只�
 
 导出的 JSON 只描述需采集的业务证据，不是 `--asset` 的运行时输入。helper 使用的真实资产应由 `capture` 生成；不能用当前候选反造历史身份。
 
-使用 `xbot-cli maintenance export element-identity --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
+使用 `xbot-cli maintain export element-identity --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
 
 <a id="repair-template"></a>
 <!-- 用途：记录定位修复的候选方案、精确修改范围和实际验收结果，供 Agent 核对实施依据。 -->
@@ -209,7 +209,7 @@ locator 为 `{kind:"xpath",value:"...",version:"old"}`；原子审计当前只�
 
 导出的 JSON 是维护记录模板，不是自动执行配置，也不能直接传给 `revalidate --plan`；该参数使用 `propose` 实际生成的提议文件。模板中的授权字段不能代替用户授权。
 
-使用 `xbot-cli maintenance export repair-plan --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
+使用 `xbot-cli maintain export repair-plan --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
 
 <a id="compatibility-template"></a>
 <!-- 用途：登记定位的业务含义、适用范围及旧新版本兼容关系，供 Agent 维护共享定位时参考。 -->
@@ -220,7 +220,7 @@ locator 为 `{kind:"xpath",value:"...",version:"old"}`；原子审计当前只�
 
 下面以搜索页面为例，复制后按真实业务替换。XPath 须来自实时页面，`verified=false` 的候选不能执行；该登记模板没有自动执行器，也不是影刀元素库的导入文件。
 
-使用 `xbot-cli maintenance export locator-registry --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
+使用 `xbot-cli maintain export locator-registry --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
 
 <a id="collection-template"></a>
 <!-- 用途：分析集合及父子定位的业务契约，记录成员身份、完整性依据、旧新兼容和验收缺口。 -->
@@ -231,7 +231,7 @@ locator 为 `{kind:"xpath",value:"...",version:"old"}`；原子审计当前只�
 
 导出的 JSON 用于整理分析和验证要求，不会自动采集、修复或授权动作；历史数量和当前候选不能代替独立的全量成员依据。按实际接口要求另行准备运行数据。
 
-使用 `xbot-cli maintenance export collection-analysis --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
+使用 `xbot-cli maintain export collection-analysis --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
 
 <a id="acceptance-template"></a>
 <!-- 用途：编写指令修复后的验收用例，明确输入、检查步骤、业务预期和需保留的证据。 -->
@@ -242,4 +242,4 @@ locator 为 `{kind:"xpath",value:"...",version:"old"}`；原子审计当前只�
 
 此模板不会自动运行测试。动作回执成功之后仍须独立核验业务结果，实际结论按通过、失败、未执行、受阻或未知填写，不能将示例预期当作已通过证据。
 
-使用 `xbot-cli maintenance export repair-acceptance --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。
+使用 `xbot-cli maintain export repair-acceptance --out <工程外新文件.json>` 获取当前版本的完整格式，依据真实材料填写。

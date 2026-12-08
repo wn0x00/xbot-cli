@@ -7,12 +7,12 @@
 | 需求 | CLI 路径与边界 |
 | --- | --- |
 | 当前窗口观察和一次明确操作 | win32，使用当前 snapshot_id/ref；查 [操作参考](../../xbot-cli/references/operations.md#windows) |
-| 已有 sky.window2 规范化快照及原资产 | maintenance windows query/repair，离线解析或追加兼容提议，零动作 |
-| 可信 UIA 单控件身份的实时核对 | maintenance windows uia；实际执行解释器需 uiautomation==2.0.29，默认只读 query |
-| 应用内复用同一 UIA 实现 | maintenance export uia-module，按开发契约接入原入口并验收 |
+| 已有 sky.window2 规范化快照及原资产 | maintain windows query/repair，离线解析或追加兼容提议，零动作 |
+| 可信 UIA 单控件身份的实时核对 | maintain windows uia；实际执行解释器需 uiautomation==2.0.29，默认只读 query |
+| 应用内复用同一 UIA 实现 | maintain export uia-module，按开发契约接入原入口并验收 |
 | 身份未知、集合、模糊改名或任意软件动作规划 | 继续常规诊断，不放宽原身份，不交给 Web 引擎 |
 
-CLI snapshot、sky.window2 和 uiautomation 资产格式不同，不能互换。详细 schema、资产/请求格式和模块 API 查 `xbot-cli guide maintenance-runtime`、`guide uia-contracts`；模板用 `maintenance export uia-request` 取得，虚构样本不能冒充采集结果。
+CLI snapshot、sky.window2 和 uiautomation 资产格式不同，不能互换。详细 schema、资产/请求格式和模块 API 查 `xbot-cli guide maintain-runtime`、`guide uia-contracts`；模板用 `maintain export uia-request` 取得，虚构样本不能冒充采集结果。
 
 ## 资产与维护流程
 

@@ -1,4 +1,4 @@
-//! CLI-owned maintenance engines. Skills contain guidance, never executable assets.
+//! CLI-owned maintain engines. Skills contain guidance, never executable assets.
 pub(crate) mod cli;
 
 use cli::*;
@@ -182,7 +182,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
         python,
         node,
         timeout: command.timeout,
-        preview: json!({"action":"maintenance.resources", "target":{}, "effects":["read"]}),
+        preview: json!({"action":"maintain.resources", "target":{}, "effects":["read"]}),
         confirmation_required: false,
     };
     let mut args = Vec::new();
@@ -192,7 +192,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
         MaintenanceSub::Resources => return Ok(prepared),
         MaintenanceSub::Export { resource, out } => {
             let out = output_path(&out)?;
-            prepared.preview = json!({"action":"maintenance.export", "target":{"file":out}, "arguments":{"resource":resource.name()}, "effects":["write_new_file"]});
+            prepared.preview = json!({"action":"maintain.export", "target":{"file":out}, "arguments":{"resource":resource.name()}, "effects":["write_new_file"]});
             prepared.operation = Operation::Export {
                 content: resource_content(resource)?,
                 out,
@@ -214,7 +214,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                     args.push("snapshot".into());
                     app_directory(&mut args, &app_dir, &out)?;
                     flag(&mut args, "expect-app", app_id);
-                    ("maintenance.metadata.snapshot", "check_metadata.py", out)
+                    ("maintain.metadata.snapshot", "check_metadata.py", out)
                 }
                 MetadataSub::Check {
                     app_dir,
@@ -235,7 +235,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                         input_arg(&mut args, "stable-snapshot", &path, true)?;
                     }
                     flag(&mut args, "phase", phase);
-                    ("maintenance.metadata.check", "check_metadata.py", out)
+                    ("maintain.metadata.check", "check_metadata.py", out)
                 }
             }
         }
@@ -261,7 +261,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                         flag(&mut args, "callsite", id);
                     }
                     (
-                        "maintenance.web.usage.capture",
+                        "maintain.web.usage.capture",
                         "locator-usage.cjs",
                         output,
                         true,
@@ -276,7 +276,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                     input_arg(&mut args, "input", &input, true)?;
                     input_arg(&mut args, "analysis", &analysis, true)?;
                     (
-                        "maintenance.web.usage.validate",
+                        "maintain.web.usage.validate",
                         "locator-usage.cjs",
                         output,
                         false,
@@ -292,7 +292,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                     flag(&mut args, "ref", r#ref);
                     input_arg(&mut args, "robula-source", &engine.robula_source, false)?;
                     (
-                        "maintenance.web.capture",
+                        "maintain.web.capture",
                         "locator-repair.cjs",
                         engine.output,
                         true,
@@ -303,7 +303,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                     input_arg(&mut args, "asset", &asset, true)?;
                     input_arg(&mut args, "robula-source", &engine.robula_source, false)?;
                     (
-                        "maintenance.web.diagnose",
+                        "maintain.web.diagnose",
                         "locator-repair.cjs",
                         engine.output,
                         true,
@@ -319,7 +319,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                     input_arg(&mut args, "usage-analysis", &usage_analysis, true)?;
                     input_arg(&mut args, "robula-source", &engine.robula_source, false)?;
                     (
-                        "maintenance.web.propose",
+                        "maintain.web.propose",
                         "locator-repair.cjs",
                         engine.output,
                         true,
@@ -337,7 +337,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                     input_arg(&mut args, "plan", &plan, true)?;
                     input_arg(&mut args, "robula-source", &engine.robula_source, false)?;
                     (
-                        "maintenance.web.revalidate",
+                        "maintain.web.revalidate",
                         "locator-repair.cjs",
                         engine.output,
                         true,
@@ -371,7 +371,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                 input_arg(&mut args, "input", &input, true)?;
                 flag(&mut args, "observation-id", observation_id);
                 (
-                    "maintenance.windows.normalize",
+                    "maintain.windows.normalize",
                     "win32/locator.cjs",
                     output_path(&output.out)?,
                 )
@@ -394,7 +394,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                     flag(&mut args, "conversation", name);
                 }
                 (
-                    "maintenance.windows.capture",
+                    "maintain.windows.capture",
                     "win32/locator.cjs",
                     output_path(&output.out)?,
                 )
@@ -412,7 +412,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                     serde_json::to_string(&allow_name).expect("names"),
                 );
                 (
-                    "maintenance.windows.redact",
+                    "maintain.windows.redact",
                     "win32/locator.cjs",
                     output_path(&output.out)?,
                 )
@@ -428,9 +428,9 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                 input_arg(&mut args, "asset", &input.asset, true)?;
                 (
                     if mode == "query" {
-                        "maintenance.windows.query"
+                        "maintain.windows.query"
                     } else {
-                        "maintenance.windows.repair"
+                        "maintain.windows.repair"
                     },
                     "win32/locator.cjs",
                     output_path(&input.output.out)?,
@@ -448,7 +448,7 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
                     || !matches!(mode, "query" | "inspect_chat" | "reconcile");
                 request = Some(value);
                 (
-                    "maintenance.windows.uia",
+                    "maintain.windows.uia",
                     "win32/run_uia.py",
                     output_path(&output.out)?,
                 )
@@ -559,7 +559,7 @@ impl PreparedMaintenance {
             Operation::Resources => {
                 let resources: Vec<Value> = Resource::value_variants().iter().map(|r| json!({"name":r.name(), "kind":if matches!(r, Resource::CollectionModule | Resource::UiaModule | Resource::ActivityExample) {"python_module"} else {"json_template"}})).collect();
                 Ok((
-                    json!({"resources":resources, "embedded":true, "version":env!("CARGO_PKG_VERSION"), "hint":"maintenance export <resource> --out <新文件>；guide maintenance-runtime 查看用途和接口"}),
+                    json!({"resources":resources, "embedded":true, "version":env!("CARGO_PKG_VERSION"), "hint":"maintain export <resource> --out <新文件>；guide maintain-runtime 查看用途和接口"}),
                     vec![],
                 ))
             }
@@ -629,7 +629,7 @@ fn execute_worker(
                     "维护命令需要可用 Node 解释器"
                 },
             )
-            .with_hint("用 maintenance --python / --node 指定实际解释器；Skill 安装不是运行依赖")
+            .with_hint("用 maintain --python / --node 指定实际解释器；Skill 安装不是运行依赖")
         } else {
             e.with_retryable(false)
         }

@@ -75,14 +75,14 @@ impl Drop for Scratch {
 #[test]
 fn all_resources_export_without_skills_and_never_overwrite() {
     let scratch = Scratch::new();
-    let (output, list) = scratch.invoke(&["maintenance", "resources"]);
+    let (output, list) = scratch.invoke(&["maintain", "resources"]);
     assert!(output.status.success());
     let resources = list["data"]["resources"].as_array().unwrap();
     assert_eq!(resources.len(), 13);
     for resource in resources {
         let name = resource["name"].as_str().unwrap();
         let file = format!("{name}.export");
-        let (output, value) = scratch.invoke(&["maintenance", "export", name, "--out", &file]);
+        let (output, value) = scratch.invoke(&["maintain", "export", name, "--out", &file]);
         assert!(output.status.success(), "{value}");
         assert_eq!(value["data"]["executed"], false);
         if resource["kind"] == "json_template" {
@@ -93,7 +93,7 @@ fn all_resources_export_without_skills_and_never_overwrite() {
                 .contains("def "));
         }
         let original = fs::read(scratch.0.join(&file)).unwrap();
-        let (output, value) = scratch.invoke(&["maintenance", "export", name, "--out", &file]);
+        let (output, value) = scratch.invoke(&["maintain", "export", name, "--out", &file]);
         assert!(!output.status.success());
         assert_eq!(value["error"]["code"], "OUTPUT_EXISTS");
         assert_eq!(fs::read(scratch.0.join(&file)).unwrap(), original);
@@ -131,7 +131,7 @@ fn metadata_snapshot_roundtrips_and_reports_review_and_protected_changes() {
     let scratch = Scratch::new();
     metadata_fixture(&scratch);
     let (output, value) = scratch.invoke(&[
-        "maintenance",
+        "maintain",
         "metadata",
         "snapshot",
         "--app-dir",
@@ -145,7 +145,7 @@ fn metadata_snapshot_roundtrips_and_reports_review_and_protected_changes() {
     assert_eq!(scratch.read("baseline.json")["consistent_read"], true);
     assert!(scratch.read("baseline.json").get("ok").is_none());
     let (output, value) = scratch.invoke(&[
-        "maintenance",
+        "maintain",
         "metadata",
         "check",
         "--app-dir",
@@ -165,7 +165,7 @@ fn metadata_snapshot_roundtrips_and_reports_review_and_protected_changes() {
     assert_eq!(scratch.read("check.json")["acceptance_complete"], false);
 
     let (output, value) = scratch.invoke(&[
-        "maintenance",
+        "maintain",
         "metadata",
         "check",
         "--app-dir",
@@ -183,7 +183,7 @@ fn metadata_snapshot_roundtrips_and_reports_review_and_protected_changes() {
     package["flows"][0]["name"] = json!("未经允许的改名");
     scratch.write("app/package.json", package);
     let (output, value) = scratch.invoke(&[
-        "maintenance",
+        "maintain",
         "metadata",
         "check",
         "--app-dir",
@@ -216,7 +216,7 @@ const analysis={analysis_id:input.analysis_id,classification:'single',consumer:'
 fs.writeFileSync('input.json',JSON.stringify(input));fs.writeFileSync('analysis.json',JSON.stringify(analysis));
 "#);
     let (output, value) = scratch.invoke(&[
-        "maintenance",
+        "maintain",
         "web",
         "usage",
         "validate",
@@ -240,7 +240,7 @@ fs.writeFileSync('input.json',JSON.stringify(input));fs.writeFileSync('analysis.
     analysis["evidence"][0]["quote"] = json!("伪造原文");
     scratch.write("analysis.json", analysis);
     let (output, value) = scratch.invoke(&[
-        "maintenance",
+        "maintain",
         "web",
         "usage",
         "validate",
@@ -265,7 +265,7 @@ const snapshot={schema_version:1,backend:'sky.window2',snapshot_id:'s1',window:{
 fs.writeFileSync('snapshot.json',JSON.stringify(snapshot));fs.writeFileSync('asset.json',JSON.stringify(l.capture(snapshot,1,'query-records')));
 "#);
     let args = [
-        "maintenance",
+        "maintain",
         "windows",
         "query",
         "--snapshot",
@@ -285,7 +285,7 @@ fs.writeFileSync('snapshot.json',JSON.stringify(snapshot));fs.writeFileSync('ass
     snapshot["nodes"].as_array_mut().unwrap().push(duplicate);
     scratch.write("snapshot.json", snapshot);
     let (output, value) = scratch.invoke(&[
-        "maintenance",
+        "maintain",
         "windows",
         "repair",
         "--snapshot",
@@ -306,7 +306,7 @@ fn windows_normalize_capture_and_redact_outputs_are_directly_reusable() {
     scratch.write("observation.json", json!({"window":{"app":"Business.exe","id":42,"title":"业务窗口"},"accessibility":{"tree":"0 window 业务窗口 ID: root\n\t1 button 查询 ID: query Value: private\n"}}));
     for args in [
         vec![
-            "maintenance",
+            "maintain",
             "windows",
             "normalize",
             "--input",
@@ -317,7 +317,7 @@ fn windows_normalize_capture_and_redact_outputs_are_directly_reusable() {
             "snapshot.json",
         ],
         vec![
-            "maintenance",
+            "maintain",
             "windows",
             "capture",
             "--snapshot",
@@ -330,7 +330,7 @@ fn windows_normalize_capture_and_redact_outputs_are_directly_reusable() {
             "asset.json",
         ],
         vec![
-            "maintenance",
+            "maintain",
             "windows",
             "query",
             "--snapshot",
@@ -341,7 +341,7 @@ fn windows_normalize_capture_and_redact_outputs_are_directly_reusable() {
             "query.json",
         ],
         vec![
-            "maintenance",
+            "maintain",
             "windows",
             "redact",
             "--snapshot",
@@ -380,23 +380,24 @@ fn windows_normalize_capture_and_redact_outputs_are_directly_reusable() {
 fn native_schema_exposes_online_context_and_request_defined_confirmation() {
     let scratch = Scratch::new();
     for (path, context, confirmation) in [
-        (vec!["maintenance", "metadata", "check"], "local", "none"),
+        (vec!["maintain", "metadata", "check"], "local", "none"),
         (
-            vec!["maintenance", "web", "usage", "validate"],
+            vec!["maintain", "web", "usage", "validate"],
             "local",
             "none",
         ),
-        (vec!["maintenance", "web", "propose"], "studio", "none"),
+        (vec!["maintain", "web", "propose"], "studio", "none"),
         (
-            vec!["maintenance", "windows", "uia"],
+            vec!["maintain", "windows", "uia"],
             "windows_uia",
             "when_interacting_or_repairing",
         ),
     ] {
         let mut args = vec!["schema"];
-        args.extend(path);
+        args.extend(path.iter().copied());
         let (output, value) = scratch.invoke(&args);
         assert!(output.status.success(), "{value}");
+        assert_eq!(value["data"]["name"], path.join(" "));
         assert_eq!(value["data"]["context"], context);
         assert_eq!(value["data"]["requires_studio"], context == "studio");
         assert_eq!(value["data"]["confirmation"], confirmation);
@@ -413,7 +414,7 @@ fn preview_and_confirmation_do_not_start_a_worker_or_change_inputs() {
     );
     let original = fs::read(scratch.0.join("request.json")).unwrap();
     let args = [
-        "maintenance",
+        "maintain",
         "windows",
         "uia",
         "--request",
@@ -427,6 +428,7 @@ fn preview_and_confirmation_do_not_start_a_worker_or_change_inputs() {
     preview_args.push("--dry-run");
     let (output, value) = scratch.invoke(&preview_args);
     assert!(output.status.success(), "{value}");
+    assert_eq!(value["data"]["action"], "maintain.windows.uia");
     assert_eq!(value["data"]["confirmation_required"], true);
     assert_eq!(value["data"]["validation"]["runtime"], "not_checked");
     let (output, value) = scratch.invoke(&args);
@@ -446,7 +448,7 @@ fn metadata_rejects_evidence_inside_application_and_malformed_json_offline() {
     let scratch = Scratch::new();
     metadata_fixture(&scratch);
     let (output, value) = scratch.invoke(&[
-        "maintenance",
+        "maintain",
         "metadata",
         "snapshot",
         "--app-dir",
@@ -461,7 +463,7 @@ fn metadata_rejects_evidence_inside_application_and_malformed_json_offline() {
     assert_eq!(value["error"]["code"], "BAD_INPUT");
     fs::write(scratch.0.join("policy.json"), "invalid-json").unwrap();
     let (output, value) = scratch.invoke(&[
-        "maintenance",
+        "maintain",
         "metadata",
         "check",
         "--app-dir",

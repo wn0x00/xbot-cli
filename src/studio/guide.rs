@@ -18,14 +18,14 @@ const WINDOWS_REPAIR: &str =
     include_str!("../../skills/xbot-activity-fix/references/windows-repair.md");
 const FLOW_PARAMETERS: &str = include_str!("../../docs/flow-parameters.md");
 
-const MAINTENANCE_RUNTIME: &str = include_str!("../../docs/maintenance-runtime.md");
+const MAINTENANCE_RUNTIME: &str = include_str!("../../docs/maintain-runtime.md");
 const FLOW_MAPPING: &str = include_str!("../../docs/xbot-visual-to-xbot.md");
 const LOCATOR_CONTRACTS: &str = include_str!("../../docs/locator-maintenance.md");
 const UIA_CONTRACTS: &str = include_str!("../../docs/uia-maintenance.md");
 
 const TOPICS: &[(&str, &str, &str)] = &[
     (
-        "maintenance-runtime",
+        "maintain-runtime",
         "内置维护命令、模板与应用模块接口",
         MAINTENANCE_RUNTIME,
     ),

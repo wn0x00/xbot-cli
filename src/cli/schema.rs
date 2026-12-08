@@ -62,21 +62,21 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         bool,
         &'static str,
     ) = match words.as_slice() {
-        ["maintenance", "web", "usage", "capture"]
-        | ["maintenance", "web", "capture" | "diagnose" | "propose" | "revalidate"] => {
+        ["maintain", "web", "usage", "capture"]
+        | ["maintain", "web", "capture" | "diagnose" | "propose" | "revalidate"] => {
             (&["read", "write_new_file"], "studio", true, "none")
         }
-        ["maintenance", "windows", "uia"] => (
+        ["maintain", "windows", "uia"] => (
             &["read", "write_new_files", "request_defined_interaction"],
             "windows_uia",
             true,
             "when_interacting_or_repairing",
         ),
-        ["maintenance", "resources"] => (&["read"], "local", true, "none"),
-        ["maintenance", "metadata", "snapshot" | "check"]
-        | ["maintenance", "web", "usage", "validate"]
-        | ["maintenance", "windows", "normalize" | "capture" | "redact" | "query" | "repair"]
-        | ["maintenance", "export"] => (&["read", "write_new_file"], "local", true, "none"),
+        ["maintain", "resources"] => (&["read"], "local", true, "none"),
+        ["maintain", "metadata", "snapshot" | "check"]
+        | ["maintain", "web", "usage", "validate"]
+        | ["maintain", "windows", "normalize" | "capture" | "redact" | "query" | "repair"]
+        | ["maintain", "export"] => (&["read", "write_new_file"], "local", true, "none"),
         ["activity", "list"] => (&["read"], "platform", true, "none"),
         ["activity", "open"] => (&["change_studio_context"], "console", true, "when_force"),
         ["app", "current"] => (&["read"], "studio", false, "none"),
@@ -505,7 +505,7 @@ fn input_shapes(path: &[&str]) -> Value {
 
 fn dynamic_schema_hint(path: &[&str]) -> Option<&'static str> {
     match path {
-        ["maintenance", ..] => Some("xbot-cli guide maintenance-runtime"),
+        ["maintain", ..] => Some("xbot-cli guide maintain-runtime"),
         ["oapi", "api", "call"] => Some("xbot-cli oapi api schema <endpoint>"),
         ["tool", "studio", ..] => Some("xbot-cli tool studio schema <tool>"),
         ["tool", "browser", ..] => Some("xbot-cli tool browser schema <tool>"),
@@ -525,12 +525,12 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
         return vec![help.to_string()];
     }
     let examples: &[&str] = match path {
-        ["maintenance", "resources"] => &["xbot-cli maintenance resources --json"],
-        ["maintenance", "export"] => &["xbot-cli maintenance export metadata-policy --out policy.json --json"],
-        ["maintenance", "metadata", "snapshot"] => &["xbot-cli maintenance metadata snapshot --app-dir <应用目录> --app-id <app-id> --out baseline.json --json"],
-        ["maintenance", "metadata", "check"] => &["xbot-cli maintenance metadata check --app-dir <应用目录> --policy policy.json --baseline baseline.json --out report.json --json"],
-        ["maintenance", "web", "usage", "validate"] => &["xbot-cli maintenance web usage validate --input usage-input.json --analysis analysis.json --out receipt.json --json"],
-        ["maintenance", "windows", "uia"] => &["xbot-cli maintenance windows uia --request request.json --out receipt.json --dry-run --json"],
+        ["maintain", "resources"] => &["xbot-cli maintain resources --json"],
+        ["maintain", "export"] => &["xbot-cli maintain export metadata-policy --out policy.json --json"],
+        ["maintain", "metadata", "snapshot"] => &["xbot-cli maintain metadata snapshot --app-dir <应用目录> --app-id <app-id> --out baseline.json --json"],
+        ["maintain", "metadata", "check"] => &["xbot-cli maintain metadata check --app-dir <应用目录> --policy policy.json --baseline baseline.json --out report.json --json"],
+        ["maintain", "web", "usage", "validate"] => &["xbot-cli maintain web usage validate --input usage-input.json --analysis analysis.json --out receipt.json --json"],
+        ["maintain", "windows", "uia"] => &["xbot-cli maintain windows uia --request request.json --out receipt.json --dry-run --json"],
         ["python", "package", "list"] => &["xbot-cli python package list --json"],
         ["python", "package", "install"] => &[
             "xbot-cli python package install openpyxl requests --expect-app <app-id> --dry-run --json",

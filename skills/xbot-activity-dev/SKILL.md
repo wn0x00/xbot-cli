@@ -59,7 +59,7 @@ Flow 转 Code 或查询可视化指令对应写法时，通过 `xbot-cli guide f
 
 入口读取 In、调用业务函数、将已声明 Out 写回**原 args**；Python return 不能代替 Flow Out。仅 args 为 None 时创建容器，不用 `args or {}` 替换空容器。main 直接 `args.get("name")`，不加第二默认值、or/setdefault 或缺值分支填样例，必填非法由业务函数报错。
 
-需要最小入口与参数模板时，使用 `xbot-cli maintenance export activity-example` 和 `activity-parameters`，分别通过 `--out` 导出到工程外新文件。模板用途和使用步骤查 `xbot-cli guide maintenance-runtime`；按本节契约适配后再接入，不将模板视为面板验收证据。
+需要最小入口与参数模板时，使用 `xbot-cli maintain export activity-example` 和 `activity-parameters`，分别通过 `--out` 导出到工程外新文件。模板用途和使用步骤查 `xbot-cli guide maintain-runtime`；按本节契约适配后再接入，不将模板视为面板验收证据。
 
 业务实现遵循“校验 → 确认对象 → 动作 → 核验结果”，说明副作用与限制，不在 import 执行业务。仅有职责或复用需要时拆相对导入模块，关键阶段用必要中文目的注释，不机械逐行注释。
 

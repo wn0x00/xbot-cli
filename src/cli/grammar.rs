@@ -36,7 +36,7 @@ pub(crate) struct Cli {
 #[derive(Subcommand)]
 pub(crate) enum Group {
     /// CLI 内置的元数据检查、定位维护及模板/应用模块导出
-    Maintenance(crate::maintenance::cli::Maintenance),
+    Maintain(crate::maintenance::cli::Maintenance),
     /// 查询正在运行的影刀客户端、版本及连接信息
     #[command(subcommand)]
     Client(ClientSub),

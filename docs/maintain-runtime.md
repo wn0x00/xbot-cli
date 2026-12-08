@@ -1,36 +1,36 @@
 # 内置维护能力
 
-维护实现由当前 xbot-cli 可执行文件内置，通过 `maintenance` 调用；无需安装 Skills，不从 GitHub 实时读取实现。Skills 只保存规范和操作流程，根目录 `openai.yaml` 保存元数据。Node/Python worker 在单次临时目录展开，执行后清理，不安装到 Skills。
+维护实现由当前 xbot-cli 可执行文件内置，通过 `maintain` 调用；无需安装 Skills，不从 GitHub 实时读取实现。Skills 只保存规范和操作流程，根目录 `openai.yaml` 保存元数据。Node/Python worker 在单次临时目录展开，执行后清理，不安装到 Skills。
 
-先用 `xbot-cli help maintenance`、`xbot-cli schema maintenance` 发现命令。`--dry-run` 离线读取并校验输入和输出路径，不启动 worker、不连接客户端、不创建文件。所有 `--out` 必须使用已存在目录中的新文件，相对路径以调用目录为准；报告放在应用目录外。
+先用 `xbot-cli help maintain`、`xbot-cli schema maintain` 发现命令。`--dry-run` 离线读取并校验输入和输出路径，不启动 worker、不连接客户端、不创建文件。所有 `--out` 必须使用已存在目录中的新文件，相对路径以调用目录为准；报告放在应用目录外。
 
 ## 命令
 
 | 命令 | 输入和结果 |
 | --- | --- |
-| maintenance metadata snapshot | --app-dir、--app-id、--out；只读创建原始基线，不含可恢复原文 |
-| maintenance metadata check | --app-dir、--policy、可选 --baseline/--stable-snapshot、--phase、--out；检查注册、契约、精确许可和保存重开漂移 |
-| maintenance web usage capture | --flow、--locator、可选 --asset/--callsite、--out；读取打开且空闲的工程和原流程，用 AST 采集用途证据 |
-| maintenance web usage validate | --input、--analysis、--out；离线核对原文、调用点和资产绑定 |
-| maintenance web capture | --profile data-contract-v1、--ref、--robula-source、--out；采集当前正常目标的真实基线 |
-| maintenance web diagnose | --asset、--robula-source、--out；只读诊断 |
-| maintenance web propose | --asset、--usage-analysis、--robula-source、--out；只读生成单元素兼容提议 |
-| maintenance web revalidate | 同 propose，另需 --plan；重读流程并即时复核，不点击或采用补丁 |
-| maintenance windows normalize/capture/redact | --input 或 --snapshot 及实际身份/脱敏选项；规范化旧快照、采集身份或脱敏，输出原始文档可供下一命令读取 |
-| maintenance windows query/repair | --snapshot、--asset、--out；处理 sky.window2 规范化快照，离线解析或追加唯一原身份的新变体 |
-| maintenance windows uia | --request、--out；有界 UIA 单控件查询、修复资产及原有微信专用适配 |
-| maintenance resources | 列出当前版本可导出资源和类型 |
-| maintenance export | `<resource> --out <新文件>`；导出模板/应用模块，不接入、不运行业务 |
+| maintain metadata snapshot | --app-dir、--app-id、--out；只读创建原始基线，不含可恢复原文 |
+| maintain metadata check | --app-dir、--policy、可选 --baseline/--stable-snapshot、--phase、--out；检查注册、契约、精确许可和保存重开漂移 |
+| maintain web usage capture | --flow、--locator、可选 --asset/--callsite、--out；读取打开且空闲的工程和原流程，用 AST 采集用途证据 |
+| maintain web usage validate | --input、--analysis、--out；离线核对原文、调用点和资产绑定 |
+| maintain web capture | --profile data-contract-v1、--ref、--robula-source、--out；采集当前正常目标的真实基线 |
+| maintain web diagnose | --asset、--robula-source、--out；只读诊断 |
+| maintain web propose | --asset、--usage-analysis、--robula-source、--out；只读生成单元素兼容提议 |
+| maintain web revalidate | 同 propose，另需 --plan；重读流程并即时复核，不点击或采用补丁 |
+| maintain windows normalize/capture/redact | --input 或 --snapshot 及实际身份/脱敏选项；规范化旧快照、采集身份或脱敏，输出原始文档可供下一命令读取 |
+| maintain windows query/repair | --snapshot、--asset、--out；处理 sky.window2 规范化快照，离线解析或追加唯一原身份的新变体 |
+| maintain windows uia | --request、--out；有界 UIA 单控件查询、修复资产及原有微信专用适配 |
+| maintain resources | 列出当前版本可导出资源和类型 |
+| maintain export | `<resource> --out <新文件>`；导出模板/应用模块，不接入、不运行业务 |
 
 Web 在线命令可带全局 `--expect-app`，内部固定调用当前 CLI，继承调用者的浏览器标签页与文档绑定，在采集及原流程读取时核对工程；它不确认业务账号或页面身份。元数据命令用 `--app-id` 指定磁盘工程，无需 Studio。
 
 ```powershell
-xbot-cli maintenance metadata snapshot --app-dir '<应用目录>' --app-id '<实际应用ID>' --out '<工程外baseline.json>' --json
-xbot-cli maintenance export metadata-policy --out '<工程外policy.json>' --json
+xbot-cli maintain metadata snapshot --app-dir '<应用目录>' --app-id '<实际应用ID>' --out '<工程外baseline.json>' --json
+xbot-cli maintain export metadata-policy --out '<工程外policy.json>' --json
 # 按真实全量流程、明确授权和精确字段填写策略后：
-xbot-cli maintenance metadata check --app-dir '<应用目录>' --policy '<policy.json>' --baseline '<baseline.json>' --out '<check.json>' --json
-xbot-cli maintenance resources --json
-xbot-cli maintenance export usage-analysis --out '<analysis.json>' --json
+xbot-cli maintain metadata check --app-dir '<应用目录>' --policy '<policy.json>' --baseline '<baseline.json>' --out '<check.json>' --json
+xbot-cli maintain resources --json
+xbot-cli maintain export usage-analysis --out '<analysis.json>' --json
 xbot-cli guide flow-mapping
 ```
 

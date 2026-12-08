@@ -138,19 +138,19 @@ sync 是正常可直接使用的关闭能力，本身不改指令逻辑、参数
 <a id="checker"></a>
 ## 只读检查器与证据
 
-`xbot-cli maintenance metadata` 内置只读检查器，使用 Python 标准库，只读文件，不导入/执行待查源码和表达式，不连接客户端。宿主 Python 3.9+，注册按 AST 3.7 解析；这不证明目标引擎、依赖或 SDK 可运行。
+`xbot-cli maintain metadata` 内置只读检查器，使用 Python 标准库，只读文件，不导入/执行待查源码和表达式，不连接客户端。宿主 Python 3.9+，注册按 AST 3.7 解析；这不证明目标引擎、依赖或 SDK 可运行。
 
-使用 `xbot-cli maintenance export metadata-policy --out <工程外新策略.json>` 获取策略模板，再按真实工程适配。schema_version=1；app_id/namespace 精确匹配；flows 覆盖 package 全部流程，指定 filename/block/function/state/group（根级 null）。当前 function 适配 `<namespace>.<filename>`，别名需另适配。state 为 active/deprecated_compatible/hidden_compatible/unregistered/internal；策略不是授权，隐藏兼容和注销仍需人工证据，历史公开入口不得改标 internal 绕过。
+使用 `xbot-cli maintain export metadata-policy --out <工程外新策略.json>` 获取策略模板，再按真实工程适配。schema_version=1；app_id/namespace 精确匹配；flows 覆盖 package 全部流程，指定 filename/block/function/state/group（根级 null）。当前 function 适配 `<namespace>.<filename>`，别名需另适配。state 为 active/deprecated_compatible/hidden_compatible/unregistered/internal；策略不是授权，隐藏兼容和注销仍需人工证据，历史公开入口不得改标 internal 绕过。
 
 allowed_json_changes 使用实际字段 JSON 指针，不接受根、通配符或整张 /flows、/blocks 放行；数组增删/重排逐项审 diff，`~`、`/` 转义为 `~0`、`~1`。allowed_file_changes 通常限需改的注册 Python/XML；许可不解除编码保护、用户授权或未知字段与旧契约人工复核。禁止将既有编码写入变更许可；名称、开关、分组的许可必须对应用户明确要求。修改 .dev/*.flow.json 参数时同时列精确 JSON 指针和该文件整文件许可，再人工查动作未被改动。
 
 在任意目录使用 CLI，证据文件放应用目录外：
 
 ```powershell
-xbot-cli maintenance metadata snapshot --app-dir '<应用目录>' --app-id '<uuid>' --out '<修改前快照.json>' --json
-xbot-cli maintenance metadata check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --phase offline --out '<离线报告.json>' --json
-xbot-cli maintenance metadata check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --phase after_save --out '<保存后报告.json>' --json
-xbot-cli maintenance metadata check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --stable-snapshot '<真实保存后快照.json>' --phase after_reopen --out '<重开后报告.json>' --json
+xbot-cli maintain metadata snapshot --app-dir '<应用目录>' --app-id '<uuid>' --out '<修改前快照.json>' --json
+xbot-cli maintain metadata check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --phase offline --out '<离线报告.json>' --json
+xbot-cli maintain metadata check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --phase after_save --out '<保存后报告.json>' --json
+xbot-cli maintain metadata check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --stable-snapshot '<真实保存后快照.json>' --phase after_reopen --out '<重开后报告.json>' --json
 ```
 
 snapshot/report 通过 --out 写入新文件，CLI 另输出统一 JSON envelope；快照文件是原始快照，可直接传给 --baseline/--stable-snapshot，不要把 envelope 当快照。确认退出码和报告状态，不用失败报告充当基线。修改前基线保护许可外差异；真实保存后稳定基线供重开比较，任何受保护文件变化（含格式）都会报 STABILITY_DRIFT，先查原因，不自动刷新基线消警。前后读取检测不是事务锁。
@@ -163,4 +163,4 @@ snapshot/report 通过 --out 写入新文件，CLI 另输出统一 JSON envelope
 | 非零 / issues_found | 有问题或输入/快照不可用，停止成功交付并处理 |
 | 2 / needs_review | 基线、格式或人工证据不足，不能算通过 |
 
-报告始终 acceptance_complete=false，manual_evidence=not_verified；phase 只是标签，不能证明真实关闭、保存、重开、中文渲染、旧消费者、用户授权或发布。检查器也不能完整认证文案质量或保护所有版本的身份字段，须单独记录编码比较、授权和 [新增完成清单](../SKILL.md#completion) 的逐项证据。运行命令与报告语义可查 `xbot-cli help maintenance metadata` 和 `xbot-cli guide maintenance-runtime`；不把离线通过写成客户端已验收。
+报告始终 acceptance_complete=false，manual_evidence=not_verified；phase 只是标签，不能证明真实关闭、保存、重开、中文渲染、旧消费者、用户授权或发布。检查器也不能完整认证文案质量或保护所有版本的身份字段，须单独记录编码比较、授权和 [新增完成清单](../SKILL.md#completion) 的逐项证据。运行命令与报告语义可查 `xbot-cli help maintain metadata` 和 `xbot-cli guide maintain-runtime`；不把离线通过写成客户端已验收。

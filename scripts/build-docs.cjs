@@ -725,10 +725,10 @@ function buildNavItems() {
     },
     {
       group: '使用指南',
-      slug: 'maintenance-runtime',
+      slug: 'maintain-runtime',
       title: '内置维护能力',
       desc: '元数据检查、Web/Windows 定位维护、模板与应用模块导出',
-      source: 'docs/maintenance-runtime.md',
+      source: 'docs/maintain-runtime.md',
       type: 'markdown',
     },
     {

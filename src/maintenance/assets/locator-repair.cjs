@@ -10,10 +10,10 @@ const ROBULA_HASH = "a674d99763c8045456add711d549f53bfe6103f025b338b30e1cec398b2
 const PROFILE = "data-contract-v1";
 const HELP = `Read-only locator helper; no clicks, application edits, selector writes or asset commits.
 Usage:
-  xbot-cli maintenance web capture --profile data-contract-v1 --ref <fresh-ref> --robula-source <index.ts> --out <new.json>
-  xbot-cli maintenance web diagnose --asset <asset.json> --robula-source <index.ts> --out <new.json>
-  xbot-cli maintenance web propose --asset <asset.json> --usage-analysis <receipt.json> --robula-source <index.ts> --out <new.json>
-  xbot-cli maintenance web revalidate --asset <asset.json> --usage-analysis <receipt.json> --plan <plan.json> --robula-source <index.ts> --out <new.json>
+  xbot-cli maintain web capture --profile data-contract-v1 --ref <fresh-ref> --robula-source <index.ts> --out <new.json>
+  xbot-cli maintain web diagnose --asset <asset.json> --robula-source <index.ts> --out <new.json>
+  xbot-cli maintain web propose --asset <asset.json> --usage-analysis <receipt.json> --robula-source <index.ts> --out <new.json>
+  xbot-cli maintain web revalidate --asset <asset.json> --usage-analysis <receipt.json> --plan <plan.json> --robula-source <index.ts> --out <new.json>
 Options: --cli <native-executable> --expect-app <app-id> --python <python-executable>
 Exit codes: 0 = evidence produced; 2 = blocked/review/wait; 1 = invalid input/tool error.
 Propose/revalidate require AI workflow-usage analysis, syntax verification and a fresh workflow read.

@@ -4,8 +4,8 @@ const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 
 const HELP = `Read-only workflow usage analysis. The calling Agent writes the analysis; this tool never calls a model.
-  xbot-cli maintenance web usage capture --flow <id> --locator <old-xpath> [--asset <runtime.json>] [--callsite py:line:column] --out <new-input.json>
-  xbot-cli maintenance web usage validate --input <input.json> --analysis <ai-analysis.json> --out <new-receipt.json>
+  xbot-cli maintain web usage capture --flow <id> --locator <old-xpath> [--asset <runtime.json>] [--callsite py:line:column] --out <new-input.json>
+  xbot-cli maintain web usage validate --input <input.json> --analysis <ai-analysis.json> --out <new-receipt.json>
 Options: --cli <native-executable> --expect-app <id> --python <python-executable>
 Capture reads status/flow get only. Validate checks source quotes, AST signals and binding.
 Single-element handoff additionally requires a matching runtime asset and a fresh live flow read.
