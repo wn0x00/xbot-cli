@@ -147,7 +147,7 @@ async function updateNotice() {
 }
 
 function nativeEnvironment(env = process.env, launcherPid = process.pid) {
-  return { ...env, XBOT_CLI_LAUNCHER_PID: String(launcherPid) };
+  return { ...env, XBOT_CLI_LAUNCHER_PID: String(launcherPid), XBOT_NODE: env.XBOT_NODE || process.execPath };
 }
 
 function runNative(executable, args) {

@@ -5,7 +5,7 @@ use crate::cli::grammar::{Win32Sub, Win32Target};
 use crate::runtime::CmdOut;
 use crate::runtime::{self, BackendError, Res};
 
-const ACTION_WORKER: &str = include_str!("../../skills/xbot-activity-fix/scripts/win32/actions.py");
+const ACTION_WORKER: &str = include_str!("assets/actions.py");
 
 pub(crate) struct PreparedAction {
     action: &'static str,

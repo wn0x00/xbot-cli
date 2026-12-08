@@ -18,10 +18,11 @@ test('npm launcher identifies itself without overriding explicit browser context
     PATH: 'unchanged',
   });
   assert.deepEqual(nativeEnvironment(original, 456), {
-    ...original, XBOT_CLI_LAUNCHER_PID: '456',
+    ...original, XBOT_CLI_LAUNCHER_PID: '456', XBOT_NODE: process.execPath,
   });
   assert.equal(original.XBOT_CLI_LAUNCHER_PID, 'old-launcher');
   assert.equal(nativeEnvironment().XBOT_CLI_LAUNCHER_PID, String(process.pid));
+  assert.equal(nativeEnvironment({ XBOT_NODE: 'explicit-node.exe' }).XBOT_NODE, 'explicit-node.exe');
 });
 
 function invoke(args, input) {

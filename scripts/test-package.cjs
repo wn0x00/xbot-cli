@@ -100,6 +100,19 @@ try {
     return result;
   }
   assert.equal(invoke(['--version']).stdout.trim(), `xbot-cli ${manifest.version}`);
+  const maintenance = invoke(['maintenance', 'resources', '--json']);
+  assert.equal(maintenance.status, 0, maintenance.stderr);
+  assert.equal(JSON.parse(maintenance.stdout).data.resources.length, 13);
+  const collectionModule = join(workdir, 'collection-module.py');
+  const exported = invoke(['maintenance', 'export', 'collection-module', '--out', collectionModule, '--json']);
+  assert.equal(exported.status, 0, exported.stderr);
+  assert.equal(JSON.parse(exported.stdout).data.executed, false);
+  assert.deepEqual(readFileSync(collectionModule), readFileSync(join(root, 'src/maintenance/assets/collection-compat.py')));
+  const policyTemplate = join(workdir, 'metadata-policy.json');
+  const policyExport = invoke(['maintenance', 'export', 'metadata-policy', '--out', policyTemplate, '--json']);
+  assert.equal(policyExport.status, 0, policyExport.stderr);
+  assert.equal(JSON.parse(readFileSync(policyTemplate, 'utf8')).schema_version, 1);
+  assert.equal(existsSync(join(workdir, '.agents')), false, 'Maintenance must work without installed Skills');
   for (const args of [[], ['app']]) {
     const result = invoke(args);
     assert.equal(result.status, 0, result.stderr);
@@ -189,6 +202,10 @@ try {
     readFileSync(join(root, 'skills', 'xbot-activity-dev', 'SKILL.md'), 'utf8'));
   assert.match(invoke(['guide', 'cli-contract']).stdout, /^# /);
   for (const [topic, resource] of [
+    ['maintenance-runtime', 'docs/maintenance-runtime.md'],
+    ['flow-mapping', 'docs/xbot-visual-to-xbot.md'],
+    ['locator-contracts', 'docs/locator-maintenance.md'],
+    ['uia-contracts', 'docs/uia-maintenance.md'],
     ['cli-doc', 'skills/xbot-cli/SKILL.md'],
     ['activity-dev', 'skills/xbot-activity-dev/SKILL.md'],
     ['activity-fix', 'skills/xbot-activity-fix/SKILL.md'],

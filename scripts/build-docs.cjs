@@ -725,6 +725,14 @@ function buildNavItems() {
     },
     {
       group: '使用指南',
+      slug: 'maintenance-runtime',
+      title: '内置维护能力',
+      desc: '元数据检查、Web/Windows 定位维护、模板与应用模块导出',
+      source: 'docs/maintenance-runtime.md',
+      type: 'markdown',
+    },
+    {
+      group: '使用指南',
       slug: 'windows-native',
       title: 'Windows 控件树激活指南',
       desc: '企微与影刀原生组件元素树激活方法、支持边界与注意事项',

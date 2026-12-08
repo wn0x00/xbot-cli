@@ -236,24 +236,43 @@ if (require.main === module) {
   let outputFile;
   try {
     const [mode, ...argv] = process.argv.slice(2);
-    if (!["query","repair"].includes(mode)) stop("BAD_ARGS","query|repair --snapshot FILE --asset FILE [--out FILE]");
+    const keys = {
+      normalize: ["input", "observation-id"], capture: ["snapshot", "index", "purpose", "conversation"],
+      redact: ["snapshot", "allow-names"], query: ["snapshot", "asset"], repair: ["snapshot", "asset"],
+    }[mode];
+    if (!keys) stop("BAD_ARGS", "Use maintenance windows normalize|capture|redact|query|repair");
     const options = {};
-    for (let i=0;i<argv.length;i+=2) {
-      if (!["--snapshot","--asset","--out"].includes(argv[i]) || !argv[i+1] || options[argv[i]]) stop("BAD_ARGS");
-      options[argv[i]]=argv[i+1];
+    for (let i = 0; i < argv.length; i += 2) {
+      const key = argv[i].replace(/^--/, "");
+      if (!argv[i].startsWith("--") || ![...keys, "out"].includes(key) || argv[i + 1] === undefined || key in options) stop("BAD_ARGS");
+      options[key] = argv[i + 1];
     }
-    if (!options["--snapshot"] || !options["--asset"]) stop("BAD_ARGS");
-    outputFile=options["--out"];
-    const snapshot=JSON.parse(fs.readFileSync(options["--snapshot"],"utf8"));
-    const asset=JSON.parse(fs.readFileSync(options["--asset"],"utf8"));
-    const data=mode === "query" ? resolve(snapshot,asset) : propose(snapshot,asset);
-    const result={ok:true,data};
-    if (outputFile) fs.writeFileSync(outputFile,JSON.stringify(result,null,2),{flag:"wx"});
+    outputFile = options.out;
+    if (outputFile && fs.existsSync(outputFile)) stop("OUTPUT_EXISTS");
+    const read = key => JSON.parse(fs.readFileSync(options[key], "utf8"));
+    let data;
+    if (mode === "normalize") data = fromSky(read("input"), options["observation-id"]);
+    else if (mode === "capture") {
+      if (!/^\d+$/.test(options.index || "")) stop("BAD_ARGS", "index must be nonnegative");
+      data = capture(read("snapshot"), Number(options.index), options.purpose, options.conversation || null);
+    } else if (mode === "redact") {
+      const snapshot = read("snapshot");
+      validateSnapshot(snapshot);
+      const names = JSON.parse(options["allow-names"] || "[]");
+      if (!Array.isArray(names) || names.some(name => typeof name !== "string")) stop("BAD_ARGS");
+      data = redact(snapshot, names);
+    } else {
+      const snapshot = read("snapshot"), asset = read("asset");
+      data = mode === "query" ? resolve(snapshot, asset) : propose(snapshot, asset);
+    }
+    // Assets and snapshots are raw documents so the next command can consume --out directly.
+    const result = {ok: true, data, actions: 0};
+    if (outputFile) fs.writeFileSync(outputFile, JSON.stringify(data, null, 2), {flag: "wx"});
     console.log(JSON.stringify(result));
   } catch (error) {
-    const result={ok:false,error:{code:error.code || "INTERNAL",message:error.message,detail:error.detail},actions:0};
-    if (outputFile && !fs.existsSync(outputFile)) fs.writeFileSync(outputFile,JSON.stringify(result,null,2),{flag:"wx"});
+    const result = {ok: false, error: {code: error.code || "INTERNAL", message: error.message, detail: error.detail}, actions: 0};
+    if (outputFile && !fs.existsSync(outputFile)) fs.writeFileSync(outputFile, JSON.stringify(result, null, 2), {flag: "wx"});
     console.error(JSON.stringify(result));
-    process.exitCode=1;
+    process.exitCode = 1;
   }
 }

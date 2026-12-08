@@ -88,20 +88,7 @@ sync 是正常可直接使用的关闭能力，本身不改指令逻辑、参数
 5. 正常保存，实际查看目标标题、参数提示、指令介绍、动作摘要；按涉及范围看普通值、空值、变量渲染，无需执行业务提交。
 6. 完整重开后再次保存回读，核对文字和保护字段。若标题必须改 block.name 等编码身份键，拒绝该修改并保留原值，不进入兼容迁移；其他新增文案缺字段依据或验收条件时明确未完成，不能以源码注释代替。
 
-内存候选示例（假定该版本已核实 blocks/comment 结构，不直接写盘）：
-
-```python
-blocks = [b for b in prototype["blocks"] if b.get("function") == target_function]
-if len(blocks) != 1:
-    raise ValueError("函数绑定缺失或不唯一")
-inputs = [p for p in blocks[0]["inputs"] if p.get("name") == "account_name"]
-if len(inputs) != 1:
-    raise ValueError("输入参数缺失或不唯一")
-inputs[0]["label"] = "账户名称"
-blocks[0]["comment"] = "读取账户 %account_name%，输出 %records%"
-```
-
-account_name/records 必须真实声明，例子不证明其他版本支持相同字段。
+候选修改先在内存中按完整 function 唯一定位 block，再按参数 name 唯一定位 In/Out；绑定缺失或多匹配先停止。动作描述只能引用真实声明的参数，不能将当前示例字段当作其他版本的通用字段。
 
 <a id="enable"></a>
 ## 指令启用、禁用与旧入口
@@ -151,69 +138,29 @@ account_name/records 必须真实声明，例子不证明其他版本支持相�
 <a id="checker"></a>
 ## 只读检查器与证据
 
-[check_metadata.py](../scripts/check_metadata.py) 用标准库，只读文件，不导入/执行待查源码和表达式，不连接客户端。宿主 Python 3.9+，注册按 AST 3.7 解析；这不证明目标引擎、依赖或 SDK 可运行。
+`xbot-cli maintenance metadata` 内置只读检查器，使用 Python 标准库，只读文件，不导入/执行待查源码和表达式，不连接客户端。宿主 Python 3.9+，注册按 AST 3.7 解析；这不证明目标引擎、依赖或 SDK 可运行。
 
-将下方策略示例复制到工程外 JSON 文件并适配：schema_version=1；app_id/namespace 精确匹配；flows 覆盖 package 全部流程，指定 filename/block/function/state/group（根级 null）。当前 function 适配 `<namespace>.<filename>`，别名需另适配。state 为 active/deprecated_compatible/hidden_compatible/unregistered/internal；策略不是授权，隐藏兼容和注销仍需人工证据，历史公开入口不得改标 internal 绕过。
-
-<!-- 用途：check_metadata.py 的只读检查策略示例；应覆盖真实全部流程，不能授予改配置或改编码的权限。 -->
-```json
-{
-  "schema_version": 1,
-  "app_id": "example-app-id",
-  "namespace": "xbot_extensions.activity_example",
-  "flows": [
-    {
-      "filename": "read_account",
-      "state": "active",
-      "block": "xbot_extensions.activity_example.读取账户",
-      "function": "xbot_extensions.activity_example.read_account",
-      "group": "账户"
-    },
-    {
-      "filename": "read_account_legacy",
-      "state": "deprecated_compatible",
-      "block": "xbot_extensions.activity_example.旧版读取账户",
-      "function": "xbot_extensions.activity_example.read_account_legacy",
-      "group": "账户"
-    },
-    {
-      "filename": "account_helpers",
-      "state": "internal",
-      "block": "xbot_extensions.activity_example.account_helpers",
-      "function": "xbot_extensions.activity_example.account_helpers",
-      "group": "内部模块"
-    }
-  ],
-  "allowed_file_changes": [
-    "__init__.py",
-    "prototype.activity.xml"
-  ],
-  "allowed_json_changes": {
-    "package.json": [],
-    "prototype.block.json": []
-  }
-}
-```
+使用 `xbot-cli maintenance export metadata-policy --out <工程外新策略.json>` 获取策略模板，再按真实工程适配。schema_version=1；app_id/namespace 精确匹配；flows 覆盖 package 全部流程，指定 filename/block/function/state/group（根级 null）。当前 function 适配 `<namespace>.<filename>`，别名需另适配。state 为 active/deprecated_compatible/hidden_compatible/unregistered/internal；策略不是授权，隐藏兼容和注销仍需人工证据，历史公开入口不得改标 internal 绕过。
 
 allowed_json_changes 使用实际字段 JSON 指针，不接受根、通配符或整张 /flows、/blocks 放行；数组增删/重排逐项审 diff，`~`、`/` 转义为 `~0`、`~1`。allowed_file_changes 通常限需改的注册 Python/XML；许可不解除编码保护、用户授权或未知字段与旧契约人工复核。禁止将既有编码写入变更许可；名称、开关、分组的许可必须对应用户明确要求。修改 .dev/*.flow.json 参数时同时列精确 JSON 指针和该文件整文件许可，再人工查动作未被改动。
 
-在本 skill 目录运行，证据文件放应用目录外：
+在任意目录使用 CLI，证据文件放应用目录外：
 
 ```powershell
-python -B -X utf8 scripts/check_metadata.py snapshot --app-dir '<应用目录>' --expect-app '<uuid>'
-python -B -X utf8 scripts/check_metadata.py check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --phase offline
-python -B -X utf8 scripts/check_metadata.py check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --phase after_save
-python -B -X utf8 scripts/check_metadata.py check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --stable-snapshot '<真实保存后快照.json>' --phase after_reopen
+xbot-cli maintenance metadata snapshot --app-dir '<应用目录>' --app-id '<uuid>' --out '<修改前快照.json>' --json
+xbot-cli maintenance metadata check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --phase offline --out '<离线报告.json>' --json
+xbot-cli maintenance metadata check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --phase after_save --out '<保存后报告.json>' --json
+xbot-cli maintenance metadata check --app-dir '<应用目录>' --policy '<策略.json>' --baseline '<修改前快照.json>' --stable-snapshot '<真实保存后快照.json>' --phase after_reopen --out '<重开后报告.json>' --json
 ```
 
-snapshot/report 输出 stdout；确认退出码、JSON 完整后存入新文件，不用失败输出覆盖基线。修改前基线保护许可外差异；真实保存后稳定基线供重开比较，任何受保护文件变化（含格式）都会报 STABILITY_DRIFT，先查原因，不自动刷新基线消警。前后读取检测不是事务锁。
+snapshot/report 通过 --out 写入新文件，CLI 另输出统一 JSON envelope；快照文件是原始快照，可直接传给 --baseline/--stable-snapshot，不要把 envelope 当快照。确认退出码和报告状态，不用失败报告充当基线。修改前基线保护许可外差异；真实保存后稳定基线供重开比较，任何受保护文件变化（含格式）都会报 STABILITY_DRIFT，先查原因，不自动刷新基线消警。前后读取检测不是事务锁。
 
 检查器核对 package/block/Python/XML 精确成员与绑定、可识别签名及默认值、参数/占位符/分组；保护四层、根 *.py、.dev/*.flow.json 和存在的 workspace.state.json。不递归保护依赖/资源；动态导出、未知编码/包装或结构报待复核，不猜。原型面板顺序可独立于流程调用参数顺序，各自基线仍保护。
 
 | 退出码 | 含义 |
 | --- | --- |
 | 0 / no_findings_in_checked_rules | 已执行规则无发现，不是完整验收通过 |
-| 1 / issues_found | 有问题或输入/快照不可用，停止成功交付并处理 |
+| 非零 / issues_found | 有问题或输入/快照不可用，停止成功交付并处理 |
 | 2 / needs_review | 基线、格式或人工证据不足，不能算通过 |
 
-报告始终 acceptance_complete=false，manual_evidence=not_verified；phase 只是标签，不能证明真实关闭、保存、重开、中文渲染、旧消费者、用户授权或发布。检查器也不能完整认证文案质量或保护所有版本的身份字段，须单独记录编码比较、授权和 [新增完成清单](../SKILL.md#completion) 的逐项证据。维护检查器的仓库测试命令为 `python -B -X utf8 tests/skill/test_metadata.py`，不把离线通过写成客户端已验收。
+报告始终 acceptance_complete=false，manual_evidence=not_verified；phase 只是标签，不能证明真实关闭、保存、重开、中文渲染、旧消费者、用户授权或发布。检查器也不能完整认证文案质量或保护所有版本的身份字段，须单独记录编码比较、授权和 [新增完成清单](../SKILL.md#completion) 的逐项证据。运行命令与报告语义可查 `xbot-cli help maintenance metadata` 和 `xbot-cli guide maintenance-runtime`；不把离线通过写成客户端已验收。

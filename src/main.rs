@@ -1,5 +1,6 @@
 //! xbot-cli: parse -> prepare -> guard -> execute -> structured output.
 mod cli;
+mod maintenance;
 mod oapi;
 mod runtime;
 mod studio;
@@ -17,7 +18,7 @@ use std::ffi::OsString;
 use std::io::IsTerminal;
 
 fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<CmdOut> {
-    let group = cli.group.expect("main handles missing command");
+    let mut group = cli.group.expect("main handles missing command");
     if let Group::Mcp { ref action, .. } = group {
         path.push(if matches!(action.as_str(), "tools" | "schema" | "call") {
             action.clone()
@@ -40,6 +41,9 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<CmdOut> {
                 "--expect-app 必须是应用 UUID",
             ));
         }
+    }
+    if let Group::Maintenance(ref mut command) = group {
+        command.expected_app = cli.expect_app.clone();
     }
     let plan = plan::prepare(group)?;
     if cli.dry_run {
