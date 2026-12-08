@@ -50,13 +50,7 @@ xbot-cli flow params list <flow-id> --expect-app <app-id> --json
 
 `params.json` 可为数组或 `{"operations":[...]}`；stdin 用 `--operations -`。
 
-```json
-[
-  {"op":"upsert","name":"keyword","direction":"In","type":"str","kind":"Text","value":"","description":"检索关键词"},
-  {"op":"upsert","name":"records","direction":"Out","type":"list","kind":"Expression","value":"[]","description":"记录列表"},
-  {"op":"remove","name":"obsolete_input"}
-]
-```
+参数批次结构、类型与默认值示例查 `xbot-cli guide flow-parameters`；按现场 schema 准备工程外 JSON 输入文件。
 
 - upsert 的 direction/type 必填；新增 name 为合法 Python 标识符。type 使用本机 types 返回的精确 ID，不把对象类型改成 any；目录是静态资源，不保证所有编辑器都可选。没有 password 参数类型。
 - kind 为 Text/Expression，建议显式给出；value 是文本或 Python 表达式源码的**字符串**，不是 JSON 原生数组或布尔值。省略值、空串、`None` 与对象创建分别处理，不为获得默认值执行表达式。

@@ -19,6 +19,13 @@ test('active Skill directory contains exactly the three installable bundles with
   assert.deepEqual(fs.readdirSync(root).sort(), [...names].sort());
   for (const name of names) {
     assert.equal(fs.existsSync(path.join(root, name, 'agents')), false, `${name} must not contain agents/`);
+    for (const file of files(path.join(root, name))) {
+      assert.ok(['.md', '.yaml'].includes(path.extname(file)), `Skill must contain only guidance and metadata: ${file}`);
+      if (file.endsWith('.md')) {
+        assert.equal(/^```(?:python|javascript|typescript|js|ts|cjs|json)\b/m.test(fs.readFileSync(file, 'utf8')), false,
+          `Implementation and data templates belong to the CLI: ${file}`);
+      }
+    }
   }
 });
 

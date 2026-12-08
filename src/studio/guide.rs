@@ -1,4 +1,4 @@
-//! 渐进式文档与 Skill 安装,内容复用 skills 下的内置资源。
+//! 离线指南与纯文档 Skill 安装；可执行实现由 CLI 模块内置。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,32 @@ const WINDOWS_REPAIR: &str =
     include_str!("../../skills/xbot-activity-fix/references/windows-repair.md");
 const FLOW_PARAMETERS: &str = include_str!("../../docs/flow-parameters.md");
 
+const MAINTENANCE_RUNTIME: &str = include_str!("../../docs/maintain-runtime.md");
+const FLOW_MAPPING: &str = include_str!("../../docs/xbot-visual-to-xbot.md");
+const LOCATOR_CONTRACTS: &str = include_str!("../../docs/locator-maintenance.md");
+const UIA_CONTRACTS: &str = include_str!("../../docs/uia-maintenance.md");
+
 const TOPICS: &[(&str, &str, &str)] = &[
+    (
+        "maintain-runtime",
+        "内置维护命令、模板与应用模块接口",
+        MAINTENANCE_RUNTIME,
+    ),
+    (
+        "flow-mapping",
+        "完整 VisualFlow 到 xbot/Python 调用对照",
+        FLOW_MAPPING,
+    ),
+    (
+        "locator-contracts",
+        "Web 定位与集合的详细合同和记录格式",
+        LOCATOR_CONTRACTS,
+    ),
+    (
+        "uia-contracts",
+        "UIA 资产、请求及专用动作协议",
+        UIA_CONTRACTS,
+    ),
     ("cli-doc", "xbot-cli 使用方式、功能与注意事项", CLI_DOC),
     ("activity-dev", "指令开发规范、任务清单与模板", ACTIVITY_DEV),
     ("activity-fix", "指令维护流程、兼容与验收", ACTIVITY_FIX),
@@ -334,14 +359,6 @@ fn activity_dev_files() -> Vec<(&'static str, &'static str)> {
             include_str!("../../skills/xbot-activity-dev/references/metadata.md"),
         ),
         (
-            "references/xbot-visual-to-xbot.md",
-            include_str!("../../skills/xbot-activity-dev/references/xbot-visual-to-xbot.md"),
-        ),
-        (
-            "scripts/check_metadata.py",
-            include_str!("../../skills/xbot-activity-dev/scripts/check_metadata.py"),
-        ),
-        (
             "SKILL.md",
             include_str!("../../skills/xbot-activity-dev/SKILL.md"),
         ),
@@ -361,58 +378,6 @@ fn activity_fix_files() -> Vec<(&'static str, &'static str)> {
         (
             "references/windows-repair.md",
             include_str!("../../skills/xbot-activity-fix/references/windows-repair.md"),
-        ),
-        (
-            "scripts/collection-compat.py",
-            include_str!("../../skills/xbot-activity-fix/scripts/collection-compat.py"),
-        ),
-        (
-            "scripts/locator/guarded-core.js",
-            include_str!("../../skills/xbot-activity-fix/scripts/locator/guarded-core.js"),
-        ),
-        (
-            "scripts/locator/hybrid-core.js",
-            include_str!("../../skills/xbot-activity-fix/scripts/locator/hybrid-core.js"),
-        ),
-        (
-            "scripts/locator/robula-adapter.js",
-            include_str!("../../skills/xbot-activity-fix/scripts/locator/robula-adapter.js"),
-        ),
-        (
-            "scripts/locator/usage-ast.py",
-            include_str!("../../skills/xbot-activity-fix/scripts/locator/usage-ast.py"),
-        ),
-        (
-            "scripts/locator/weighted.js",
-            include_str!("../../skills/xbot-activity-fix/scripts/locator/weighted.js"),
-        ),
-        (
-            "scripts/locator-repair.cjs",
-            include_str!("../../skills/xbot-activity-fix/scripts/locator-repair.cjs"),
-        ),
-        (
-            "scripts/locator-usage.cjs",
-            include_str!("../../skills/xbot-activity-fix/scripts/locator-usage.cjs"),
-        ),
-        (
-            "scripts/win32/actions.py",
-            include_str!("../../skills/xbot-activity-fix/scripts/win32/actions.py"),
-        ),
-        (
-            "scripts/win32/locator.cjs",
-            include_str!("../../skills/xbot-activity-fix/scripts/win32/locator.cjs"),
-        ),
-        (
-            "scripts/win32/run_uia.py",
-            include_str!("../../skills/xbot-activity-fix/scripts/win32/run_uia.py"),
-        ),
-        (
-            "scripts/win32/snapshot.py",
-            include_str!("../../skills/xbot-activity-fix/scripts/win32/snapshot.py"),
-        ),
-        (
-            "scripts/win32/uia_runtime.py",
-            include_str!("../../skills/xbot-activity-fix/scripts/win32/uia_runtime.py"),
         ),
         (
             "SKILL.md",

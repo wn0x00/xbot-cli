@@ -122,6 +122,9 @@ pub fn envelope(ok: bool, data: Option<Value>, error: Option<BackendError>) -> (
 }
 
 fn classify_error(code: &str) -> (&'static str, i32, bool) {
+    if code == "MAINTENANCE_REVIEW_REQUIRED" {
+        return ("review", 2, false);
+    }
     if code == "CONFIRMATION_REQUIRED" {
         return ("confirmation", 10, false);
     }
@@ -151,6 +154,7 @@ fn classify_error(code: &str) -> (&'static str, i32, bool) {
             | "SPAWN_FAILED"
             | "WEB_BROWSER_EXECUTABLE_MISSING"
             | "PARAMETER_RUNTIME_MISSING"
+            | "MAINTENANCE_RUNTIME_MISSING"
     ) {
         return ("configuration", 3, false);
     }

@@ -3,9 +3,9 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 
-const HELP = `Read-only workflow usage analysis. The Skill's AI writes the analysis; this tool never calls a model.
-  node locator-usage.cjs capture --flow <id> --locator <old-xpath> [--asset <runtime.json>] [--callsite py:line:column] --out <new-input.json>
-  node locator-usage.cjs validate --input <input.json> --analysis <ai-analysis.json> --out <new-receipt.json>
+const HELP = `Read-only workflow usage analysis. The calling Agent writes the analysis; this tool never calls a model.
+  xbot-cli maintain web usage capture --flow <id> --locator <old-xpath> [--asset <runtime.json>] [--callsite py:line:column] --out <new-input.json>
+  xbot-cli maintain web usage validate --input <input.json> --analysis <ai-analysis.json> --out <new-receipt.json>
 Options: --cli <native-executable> --expect-app <id> --python <python-executable>
 Capture reads status/flow get only. Validate checks source quotes, AST signals and binding.
 Single-element handoff additionally requires a matching runtime asset and a fresh live flow read.
@@ -176,7 +176,8 @@ function run(argv, invoke = callCli) {
   if (fs.existsSync(output)) fail("OUTPUT_EXISTS", "Output must be a new file");
   let document;
   if (operation === "capture") {
-    const executable = flags.cli || path.join(process.env.APPDATA || "", "npm", "node_modules", "@guanzhu.me", "xbot-cli", "native", "win32-x64", "xbot-cli.exe");
+    const executable = flags.cli;
+    if (!executable) fail("CLI_EXECUTABLE_REQUIRED", "The CLI must inject its own executable path");
     const status = invoke(executable, ["status", "--json"]);
     const appId = status.app?.app_id;
     if (!appId || !status.studio?.opened || status.console?.has_running_task) fail("CONTEXT_NOT_IDLE", "Need an open idle Studio app");

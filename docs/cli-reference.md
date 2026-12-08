@@ -50,10 +50,9 @@ xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动�
 
 - 重新运行会强制覆盖已安装的内置 Skill 目录（同时清理旧版残留文件，无需额外传 `--yes`）。
 - 检测到旧版 `xbot-app-dev` / `xbot-development-standards` / `xbot-cli-doc` 目录时，会自动整目录备份到 `.agents/skill-backups/` 后再安装。
-- Skill 的文档、参考和工具随 CLI 编译内置，安装读取当前可执行文件中的版本，不实时读取 GitHub。维护模板合并在对应参考文档，离线测试位于仓库 `tests/skill/`，不随 Skill 安装。
+- Skills 仅安装规范、操作流程及根目录元数据，不包含代码或脚本。元数据/定位能力通过 `xbot-cli maintain` 执行，模板和应用模块用 `maintain resources/export` 获取，详见 [内置维护能力](maintain-runtime.md)。完整调用对照用 `guide flow-mapping` 访问；所有内容读取当前可执行文件，不实时读取 GitHub。
 - 未经用户明确允许不得修改已有指令 / 模块的名称、启用状态或分组；已有指令编码禁止修改，即使用户要求也须拒绝并提醒“已发布指令修改指令编码将影响线上调用”。新增指令或任一 In/Out 参数，必须完善指令描述、参数声明、中文 label / 说明和动作描述，并验证真实面板、保存及完整重开。
 - 每份 Skill 的 `openai.yaml` 保存在根目录并注释用途，不建立 `agents/` 子目录；Codex 标准 UI 元数据路径为 `agents/openai.yaml`，根目录配置不保证自动加载。
-- guanzhuagent 平台任务下发、跟踪与结果回传独立为可选的 [`guanzhuagent-task`](../integrations/guanzhuagent/skills/guanzhuagent-task/SKILL.md)，不随三份内置 Skill 安装。
 
 ---
 

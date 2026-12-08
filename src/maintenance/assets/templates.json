@@ -1,0 +1,448 @@
+{
+  "_comment": "CLI 内置模板集合：maintain export 按名称导出单项到新文件；模板示例须按真实证据填写，不构成授权或验收，不随 Skills 安装。",
+  "activity-parameters": [
+    {
+      "op": "upsert",
+      "name": "text",
+      "direction": "In",
+      "type": "str",
+      "kind": "Text",
+      "value": "",
+      "description": "待去除首尾空白的文本；正式默认值为空字符串，空串输出空串；不接受 None 或其他类型。"
+    },
+    {
+      "op": "upsert",
+      "name": "result",
+      "direction": "Out",
+      "type": "str",
+      "kind": "Text",
+      "value": "",
+      "description": "已去除首尾空白的文本；保留中间空白。"
+    }
+  ],
+  "metadata-policy": {
+    "schema_version": 1,
+    "app_id": "example-app-id",
+    "namespace": "xbot_extensions.activity_example",
+    "flows": [
+      {
+        "filename": "read_account",
+        "state": "active",
+        "block": "xbot_extensions.activity_example.读取账户",
+        "function": "xbot_extensions.activity_example.read_account",
+        "group": "账户"
+      },
+      {
+        "filename": "read_account_legacy",
+        "state": "deprecated_compatible",
+        "block": "xbot_extensions.activity_example.旧版读取账户",
+        "function": "xbot_extensions.activity_example.read_account_legacy",
+        "group": "账户"
+      },
+      {
+        "filename": "account_helpers",
+        "state": "internal",
+        "block": "xbot_extensions.activity_example.account_helpers",
+        "function": "xbot_extensions.activity_example.account_helpers",
+        "group": "内部模块"
+      }
+    ],
+    "allowed_file_changes": [
+      "__init__.py",
+      "prototype.activity.xml"
+    ],
+    "allowed_json_changes": {
+      "package.json": [],
+      "prototype.block.json": []
+    }
+  },
+  "usage-analysis": {
+    "template_kind": "ai_usage_analysis_not_completed_evidence",
+    "analysis_id": null,
+    "classification": "unknown",
+    "consumer": "unknown",
+    "callsite_ids": [],
+    "evidence": [],
+    "reasoning": "由当前 Agent 读取 locator-usage capture 产物中的真实流程后填写。evidence 必须包含 callsite_id、line_start、line_end、quote，quote 为这些完整源代码行的原文。",
+    "uncertainties": [
+      "尚未分析流程，不得直接用于修复"
+    ]
+  },
+  "element-identity": {
+    "schema_version": 1,
+    "template_kind": "design_contract_not_runtime_asset",
+    "note": "描述需采集的业务证据，不是脚本输入资产；runtime asset 必须由 capture 生成。null 为未采集，不能视为匹配通配符。",
+    "asset_version": 1,
+    "app_id": null,
+    "profile_id": null,
+    "page": {
+      "origin": null,
+      "path": null,
+      "semantic_query_keys": [],
+      "semantic_query_values": {},
+      "hash_identity": null,
+      "page_id": null,
+      "record_id": null,
+      "ready_evidence": null,
+      "blocked_state_evidence": []
+    },
+    "target": {
+      "business_key": null,
+      "tag": null,
+      "role": null,
+      "approved_action_names": [],
+      "record_scope": [],
+      "active_dialog": null
+    },
+    "frames": [],
+    "shadow_hosts": [],
+    "locators": [],
+    "references": [],
+    "action": {
+      "effect": null,
+      "authorized_scope": null,
+      "checkpoint": null,
+      "idempotency_key_source": null,
+      "success_assertion": null,
+      "outcome_unknown_policy": "reconcile_without_replay"
+    },
+    "auto_adopt_allowed": false,
+    "last_business_verified": null
+  },
+  "repair-plan": {
+    "schema_version": 1,
+    "template_kind": "agent_review_plan_not_runtime_asset",
+    "note": "供 Agent 记录写入范围与验收；不是 xbot-cli 子命令参数，也不是 helper 自动执行配置。",
+    "status": "REVIEW_REQUIRED",
+    "app_id": null,
+    "flow_id": null,
+    "failed_run_id": null,
+    "failure_phase": null,
+    "action_applied": null,
+    "action_outcome": "unknown",
+    "expected_asset_version": null,
+    "usage_analysis": {
+      "analysis_id": null,
+      "decision_sha256": null,
+      "flow_id": null,
+      "callsite_ids": [],
+      "classification": "unknown"
+    },
+    "identity_evidence": null,
+    "snapshot_metadata": null,
+    "document_generation": null,
+    "old_locators": [],
+    "new_locators": [],
+    "generator_results": [],
+    "candidate_count": null,
+    "final_same_dom_node": null,
+    "page_state_checks": [],
+    "actionability_checks": [],
+    "affected_references": [],
+    "exact_edit": {
+      "file_or_block": null,
+      "expected_old_value": null,
+      "proposed_new_value": null
+    },
+    "shared_selector_strategy": "new_version_replace_explicit_references",
+    "persisted": false,
+    "execution_authorized": false,
+    "verification": {
+      "readback": null,
+      "static_check": null,
+      "run_id": null,
+      "business_result": null,
+      "observed_action_count": null
+    },
+    "rollback_scope": "configuration_only_not_business_compensation"
+  },
+  "locator-registry": {
+    "version": 2,
+    "template_kind": "agent_description",
+    "note": "定位说明模板，无自动执行器。XPath须从实时页面获得；null表示尚未采集。verified=false的候选不得执行。selector_name仅在实际使用元素库时填写，遵循平台名_业务含义_类型。",
+    "preferred_strategy": "xpath",
+    "locators": {
+      "search_input": {
+        "name": "百度_搜索_输入框",
+        "intent": "搜索输入框",
+        "strategy": "xpath",
+        "selector_name": null,
+        "role": "textbox",
+        "text_hint": "搜索",
+        "purpose": "input",
+        "scope": {
+          "page_condition": "百度搜索页",
+          "frame": null,
+          "parent_xpath": null
+        },
+        "variants": [
+          {
+            "version": "legacy",
+            "page_condition": null,
+            "xpath": null,
+            "verified": false,
+            "match_count": null,
+            "last_verified": null
+          },
+          {
+            "version": "current",
+            "page_condition": null,
+            "xpath": null,
+            "verified": false,
+            "match_count": null,
+            "last_verified": null
+          }
+        ],
+        "coexistence": {
+          "verified": false,
+          "same_dom_element": null,
+          "active_target_condition": null,
+          "on_ambiguity": "stop_without_action"
+        }
+      },
+      "search_button": {
+        "name": "百度_搜索_按钮",
+        "intent": "执行搜索",
+        "strategy": "xpath",
+        "selector_name": null,
+        "role": "button",
+        "text_hint": "搜索",
+        "purpose": "click",
+        "scope": {
+          "page_condition": "百度搜索页且搜索词已填写",
+          "frame": null,
+          "parent_xpath": null
+        },
+        "variants": [
+          {
+            "version": "current",
+            "page_condition": null,
+            "xpath": null,
+            "verified": false,
+            "match_count": null,
+            "last_verified": null
+          }
+        ]
+      },
+      "result_ready": {
+        "name": "百度_搜索结果就绪_标志",
+        "intent": "等待并判断搜索结果区域存在",
+        "strategy": "xpath",
+        "selector_name": null,
+        "purpose": "wait_or_exists",
+        "scope": {
+          "page_condition": "百度搜索结果页",
+          "frame": null,
+          "parent_xpath": null
+        },
+        "variants": [
+          {
+            "version": "current",
+            "page_condition": null,
+            "xpath": null,
+            "verified": false,
+            "match_count": null,
+            "last_verified": null
+          }
+        ]
+      }
+    }
+  },
+  "collection-analysis": {
+    "template_kind": "ai_collection_contract_not_execution_authorization",
+    "app_id": null,
+    "flow_id": null,
+    "failed_run_id": null,
+    "failure_callsite": null,
+    "source_sha256": null,
+    "failure_phase": "unknown",
+    "action_outcome": "unknown",
+    "root_cause": {
+      "category": "unknown",
+      "evidence": [],
+      "ruled_out": []
+    },
+    "classification": "unknown",
+    "xpath_meaning": null,
+    "target_meaning": null,
+    "member_contract": [],
+    "selection_rules": null,
+    "completeness_evidence": null,
+    "dense_page_validation": {
+      "validation_profile": "business",
+      "independent_baseline_source": null,
+      "identity_fields": [],
+      "expected_by_key": {},
+      "candidate_regions": [],
+      "ambiguous_regions": "stop_without_action",
+      "dom_scale": null,
+      "independent_business_receipts": [],
+      "backend_object_and_action_binding": null,
+      "action_outcome_record": null,
+      "node_identity_and_race_limits": []
+    },
+    "dependent_locators": [],
+    "behavior_contract": [],
+    "old_and_new_compatibility": {
+      "old_versions_retained": true,
+      "parent_variants": [],
+      "child_variants": [],
+      "merge_policy_evidence": [],
+      "ambiguous_behavior": "stop_without_action"
+    },
+    "validation_plan": [],
+    "evidence_and_gaps": [],
+    "attempted_methods": [],
+    "repairability": "uncertain",
+    "test_flow_id": null,
+    "test_run_ids": [],
+    "application_modified": false,
+    "recommendations": []
+  },
+  "repair-acceptance": {
+    "case_id": "happy-path",
+    "description": "正常输入得到预期业务结果",
+    "input": {},
+    "steps": [
+      {
+        "action": "snapshot",
+        "expect": "页面包含任务起始元素"
+      },
+      {
+        "action": "web_action",
+        "expect": "动作返回 applied=true 或成功结果"
+      },
+      {
+        "action": "business_assertion",
+        "expect": "页面、Out 或任务结果满足任务契约"
+      }
+    ],
+    "evidence": [
+      "current_url",
+      "page_title",
+      "snapshot_or_key_text",
+      "run_id_or_task_id",
+      "outputs"
+    ],
+    "expected_conclusion": "business_pass"
+  },
+  "collection-contract": {
+    "schema_version": 1,
+    "classification": "collection",
+    "validation_profile": "business",
+    "uncertainties": [],
+    "merge_policy": "same_region_union",
+    "page": {
+      "origin": "https://example.invalid",
+      "path": "/orders",
+      "query": "tenant=T1",
+      "fragment": "",
+      "locator": {
+        "kind": "xpath",
+        "value": "//main[@data-page='orders']",
+        "version": "known"
+      },
+      "attributes": {
+        "data-tenant": "T1",
+        "data-state": "ready"
+      }
+    },
+    "region": {
+      "locator": {
+        "kind": "xpath",
+        "value": "//main[@data-page='orders']/section[@data-region='orders']",
+        "version": "known"
+      },
+      "attributes": {
+        "data-tenant": "T1",
+        "data-region": "orders"
+      }
+    },
+    "variants": [
+      {
+        "kind": "xpath",
+        "value": ".//article[@data-order-id]",
+        "version": "known"
+      }
+    ],
+    "coverage": {
+      "kind": "exact_keys",
+      "keys": [
+        "O-001"
+      ],
+      "source": "示例：经独立业务台账确认的本次完整清单"
+    },
+    "member": {
+      "key_attribute": "data-order-id",
+      "attributes": {
+        "data-tenant": "T1"
+      },
+      "identity_fields": [
+        "order_id"
+      ],
+      "expected_by_key": {
+        "O-001": {
+          "order_id": "O-001"
+        }
+      },
+      "fields": [
+        {
+          "name": "order_id",
+          "read": "text",
+          "locators": [
+            {
+              "kind": "xpath",
+              "value": ".//span[@data-field='order-id']",
+              "version": "known"
+            }
+          ]
+        }
+      ]
+    },
+    "selection": {
+      "mode": "all"
+    },
+    "allow_empty": false
+  },
+  "uia-request": {
+    "mode": "query",
+    "allow_repair": false,
+    "asset": {
+      "backend": "uiautomation",
+      "usage": "single",
+      "asset_id": "query-example",
+      "scope": {
+        "exe_path": "C:\\Example\\Business.exe",
+        "window_class": "ExampleWindowClass",
+        "window_title": "示例业务窗口"
+      },
+      "identity": {
+        "properties": {
+          "control_type": "ButtonControl",
+          "name": "示例查询按钮"
+        },
+        "ancestors": [
+          {
+            "control_type": "WindowControl",
+            "class_name": "ExampleWindowClass"
+          }
+        ]
+      },
+      "variants": [
+        {
+          "id": "known",
+          "query": {
+            "control_type": "ButtonControl",
+            "name": "示例查询按钮"
+          },
+          "ancestors": [
+            {
+              "control_type": "WindowControl",
+              "class_name": "ExampleWindowClass"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

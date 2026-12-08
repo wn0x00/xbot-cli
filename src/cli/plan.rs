@@ -10,6 +10,7 @@ use crate::studio::{app, extras, flow};
 use crate::web;
 
 enum Operation {
+    Maintenance(crate::maintenance::PreparedMaintenance),
     PythonPackage(crate::studio::python::PreparedPackage),
     Command(Group),
     Platform(crate::oapi::PreparedPlatform),
@@ -94,6 +95,7 @@ impl PreparedCommand {
 
     pub fn execute(self) -> Res<CmdOut> {
         match self.operation {
+            Operation::Maintenance(command) => command.execute(),
             Operation::PythonPackage(command) => command.execute(),
             Operation::Platform(command) => command.execute(),
             Operation::Command(group) => dispatch::execute(group),
@@ -219,6 +221,14 @@ pub fn prepare(group: Group) -> Res<PreparedCommand> {
         other => other,
     };
     match group {
+        Group::Maintain(sub) => {
+            let command = crate::maintenance::prepare(sub)?;
+            Ok(PreparedCommand {
+                preview: Some(command.preview.clone()),
+                confirmation_required: command.confirmation_required,
+                operation: Operation::Maintenance(command),
+            })
+        }
         Group::Python(PythonSub::Package(sub)) => {
             let command = crate::studio::python::prepare(sub)?;
             let preview = command.preview();

@@ -1,6 +1,0 @@
-# 用途：保存本 Skill 的界面名称、简介和默认提示词；按项目约定存于根目录。
-# Codex 标准读取路径为 agents/openai.yaml；此处保留配置内容，不保证自动加载。
-interface:
-  display_name: "guanzhuagent 平台任务协作"
-  short_description: "处理 guanzhuagent 任务下发、进度跟踪与结果回传，业务执行沿用对应 Skill"
-  default_prompt: "使用 $guanzhuagent-task 处理这项平台任务，核对原任务和执行范围，跟踪实际进度并回传验证结果。"

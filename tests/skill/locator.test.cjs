@@ -6,9 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { gzipSync } = require('node:zlib');
-const root = path.resolve(__dirname, '../../skills/xbot-activity-fix');
-const repair = require(path.join(root, 'scripts/locator-repair.cjs'));
-const usage = require(path.join(root, 'scripts/locator-usage.cjs'));
+const root = path.resolve(__dirname, '../../src/maintenance/assets');
+const repair = require(path.join(root, 'locator-repair.cjs'));
+const usage = require(path.join(root, 'locator-usage.cjs'));
 const python = process.env.XBOT_TEST_PYTHON || 'python';
 const locator = "//button[@name='approve']";
 const asset = {

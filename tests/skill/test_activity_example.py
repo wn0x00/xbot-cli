@@ -1,14 +1,12 @@
-"""离线验证开发 Skill 中可复制的入口示例；不连接客户端。"""
+"""离线验证 CLI 内置导出的入口示例；不连接客户端。"""
 
 import unittest
 
 from pathlib import Path
-import re
 import types
 
-skill_path = Path(__file__).resolve().parents[2] / "skills/xbot-activity-dev/SKILL.md"
-example = skill_path.read_text(encoding="utf-8").split('<a id="entry-example"></a>', 1)[1]
-source = re.search(r"```python\n(.*?)\n```", example, re.S).group(1)
+skill_path = Path(__file__).resolve().parents[2] / "src/maintenance/assets/activity-example.py"
+source = skill_path.read_text(encoding="utf-8")
 activity_module = types.ModuleType("activity_example")
 exec(compile(source, str(skill_path), "exec"), activity_module.__dict__)
 

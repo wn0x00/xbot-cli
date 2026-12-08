@@ -126,6 +126,13 @@ fn assert_resources(entry: &Value, source: &Path, installed: &Path) {
     reported.sort();
     assert_eq!(reported, expected);
     for file in expected {
+        assert!(
+            matches!(
+                file.extension().and_then(|s| s.to_str()),
+                Some("md" | "yaml")
+            ),
+            "Skills must contain only guidance and metadata: {file:?}"
+        );
         assert_eq!(
             fs::read(installed.join(&file)).unwrap(),
             fs::read(source.join(&file)).unwrap()
@@ -173,6 +180,7 @@ fn reinstall_force_overwrites_customizations_and_removes_stale_files_without_yes
     fs::write(installed.join("agents/openai.yaml"), "stale\n").unwrap();
 
     let dev_customized = skills_root.join("xbot-activity-dev/scripts/check_metadata.py");
+    fs::create_dir_all(dev_customized.parent().unwrap()).unwrap();
     fs::write(&dev_customized, b"# local checker customization\n").unwrap();
     fs::create_dir_all(skills_root.join("xbot-activity-dev/agents")).unwrap();
     fs::write(
@@ -197,6 +205,7 @@ fn reinstall_force_overwrites_customizations_and_removes_stale_files_without_yes
     );
     assert!(!installed.join("agents").exists());
     assert!(!skills_root.join("xbot-activity-dev/agents").exists());
+    assert!(!skills_root.join("xbot-activity-dev/scripts").exists());
     assert!(!skills_root.join("xbot-activity-fix/stale.txt").exists());
     assert!(!skills_root.join("xbot-activity-fix/assets").exists());
 }

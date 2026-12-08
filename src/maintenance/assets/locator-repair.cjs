@@ -10,10 +10,10 @@ const ROBULA_HASH = "a674d99763c8045456add711d549f53bfe6103f025b338b30e1cec398b2
 const PROFILE = "data-contract-v1";
 const HELP = `Read-only locator helper; no clicks, application edits, selector writes or asset commits.
 Usage:
-  node locator-repair.cjs capture --profile data-contract-v1 --ref <fresh-ref> --robula-source <index.ts> --out <new.json>
-  node locator-repair.cjs diagnose --asset <asset.json> --robula-source <index.ts> --out <new.json>
-  node locator-repair.cjs propose --asset <asset.json> --usage-analysis <receipt.json> --robula-source <index.ts> --out <new.json>
-  node locator-repair.cjs revalidate --asset <asset.json> --usage-analysis <receipt.json> --plan <plan.json> --robula-source <index.ts> --out <new.json>
+  xbot-cli maintain web capture --profile data-contract-v1 --ref <fresh-ref> --robula-source <index.ts> --out <new.json>
+  xbot-cli maintain web diagnose --asset <asset.json> --robula-source <index.ts> --out <new.json>
+  xbot-cli maintain web propose --asset <asset.json> --usage-analysis <receipt.json> --robula-source <index.ts> --out <new.json>
+  xbot-cli maintain web revalidate --asset <asset.json> --usage-analysis <receipt.json> --plan <plan.json> --robula-source <index.ts> --out <new.json>
 Options: --cli <native-executable> --expect-app <app-id> --python <python-executable>
 Exit codes: 0 = evidence produced; 2 = blocked/review/wait; 1 = invalid input/tool error.
 Propose/revalidate require AI workflow-usage analysis, syntax verification and a fresh workflow read.
@@ -131,7 +131,8 @@ function run(argv, invoke = callCli) {
   if (operation === "revalidate" && (!plan || plan.status !== "REPAIR_VALIDATED" || planDocument.app_id !== asset.app_id)) {
     fail("PLAN_INVALID", "Need this helper's successful proposal for the same application");
   }
-  const executable = flags.cli || path.join(process.env.APPDATA || "", "npm", "node_modules", "@guanzhu.me", "xbot-cli", "native", "win32-x64", "xbot-cli.exe");
+  const executable = flags.cli;
+  if (!executable) fail("CLI_EXECUTABLE_REQUIRED", "The CLI must inject its own executable path");
   const status = invoke(executable, ["status", "--json"]);
   const appId = status.app?.app_id;
   if (!appId || !status.studio?.opened || status.console?.has_running_task) fail("CONTEXT_NOT_IDLE", "Need an open idle Studio application");

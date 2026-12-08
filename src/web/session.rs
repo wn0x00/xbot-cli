@@ -90,7 +90,16 @@ fn path(browser: Option<&str>) -> Option<PathBuf> {
     if explicit() {
         return None;
     }
-    let key = if let Ok(name) = std::env::var("XBOT_WEB_SESSION") {
+    let key = if let Ok(key) = std::env::var("XBOT_CLI_WEB_BINDING") {
+        if key.is_empty()
+            || !key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return None;
+        }
+        key
+    } else if let Ok(name) = std::env::var("XBOT_WEB_SESSION") {
         use base64::Engine;
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(name)
     } else {
@@ -109,6 +118,15 @@ fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
+}
+
+/// Internal workers spawn this same CLI; preserve the caller's tab and document binding.
+pub(crate) fn inherit_for_worker(command: &mut std::process::Command) {
+    if let Some(path) = path(None) {
+        if let Some(key) = path.file_stem() {
+            command.env("XBOT_CLI_WEB_BINDING", key);
+        }
+    }
 }
 
 pub fn load(browser: Option<&str>) -> Res<Option<Binding>> {
@@ -163,6 +181,35 @@ pub fn clear(browser: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "Only launched by internal_worker_inherits_the_callers_binding"]
+    fn session_binding_child() {
+        println!("binding_path={}", path(None).unwrap().display());
+    }
+
+    #[test]
+    fn internal_worker_inherits_the_callers_binding() {
+        let Some(expected) = path(None) else {
+            return;
+        };
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command.args([
+            "--ignored",
+            "--exact",
+            "web::session::tests::session_binding_child",
+            "--nocapture",
+        ]);
+        inherit_for_worker(&mut command);
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout)
+            .contains(&format!("binding_path={}", expected.display())));
+    }
 
     #[test]
     fn browser_scope_is_case_insensitive_and_does_not_share_default_binding() {

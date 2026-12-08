@@ -55,54 +55,11 @@ description: 新建影刀指令、指令集或扩展业务能力，规范 In/Out
 <a id="codeflow"></a>
 ## CodeFlow 与同源测试
 
-Flow 转 Code 或查询可视化指令对应写法时，按原 `name` / `xbot_visual.*` function 检索 [完整调用对照](references/xbot-visual-to-xbot.md)，只读受影响条目和附录签名，核对对象来源、参数、返回与异常差异，不预先加载全表。
+Flow 转 Code 或查询可视化指令对应写法时，通过 `xbot-cli guide flow-mapping` 按原 `name` / `xbot_visual.*` function 检索完整调用对照，只读受影响条目和附录签名，核对对象来源、参数、返回与异常差异，不预先加载全表。
 
 入口读取 In、调用业务函数、将已声明 Out 写回**原 args**；Python return 不能代替 Flow Out。仅 args 为 None 时创建容器，不用 `args or {}` 替换空容器。main 直接 `args.get("name")`，不加第二默认值、or/setdefault 或缺值分支填样例，必填非法由业务函数报错。
 
-<a id="entry-example"></a>
-完整最小示例，写入 `normalize_text` CodeFlow；用途是去除文本首尾空白，改业务时同步调整参数和断言，无外部业务模块依赖：
-
-```python
-def normalize_text(text):
-    """去除首尾空白；保留字符串内容，非法输入明确报错。"""
-    if not isinstance(text, str):
-        raise ValueError("文本必须为字符串")
-    return text.strip()
-
-
-def main(args):
-    if args is None:
-        args = {}
-
-    text = args.get("text")
-    args["result"] = normalize_text(text)
-```
-
-<!-- 用途：与上方入口配套的 flow params set 批次示例；不是原型 label 配置或已完成面板验收。 -->
-下面 JSON 复制到工程外新文件供参数接口使用；In 的空串是平台正式默认值，直接调用 main 时缺失/None 仍报错。中文 label、指令/动作描述另按完成清单落实。
-
-```json
-[
-  {
-    "op": "upsert",
-    "name": "text",
-    "direction": "In",
-    "type": "str",
-    "kind": "Text",
-    "value": "",
-    "description": "待去除首尾空白的文本；正式默认值为空字符串，空串输出空串；不接受 None 或其他类型。"
-  },
-  {
-    "op": "upsert",
-    "name": "result",
-    "direction": "Out",
-    "type": "str",
-    "kind": "Text",
-    "value": "",
-    "description": "已去除首尾空白的文本；保留中间空白。"
-  }
-]
-```
+需要最小入口与参数模板时，使用 `xbot-cli maintain export activity-example` 和 `activity-parameters`，分别通过 `--out` 导出到工程外新文件。模板用途和使用步骤查 `xbot-cli guide maintain-runtime`；按本节契约适配后再接入，不将模板视为面板验收证据。
 
 业务实现遵循“校验 → 确认对象 → 动作 → 核验结果”，说明副作用与限制，不在 import 执行业务。仅有职责或复用需要时拆相对导入模块，关键阶段用必要中文目的注释，不机械逐行注释。
 
