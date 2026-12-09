@@ -697,6 +697,18 @@ pub(crate) enum BrowserSub {
         #[command(flatten)]
         display: SnapshotDisplay,
     },
+    /// 截取当前标签页可视区域截图；会先激活目标标签页
+    Screenshot {
+        /// 保存截图的文件路径；必须是新文件，不覆盖已有文件
+        #[arg(long, visible_alias = "filename")]
+        output: Option<String>,
+        /// 截图格式（与全局 --format 输出格式无关）
+        #[arg(long = "image-format", value_parser = ["png", "jpeg"], default_value = "png")]
+        image_format: String,
+        /// JPEG 质量 0-100，仅 --image-format jpeg 时生效
+        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100))]
+        quality: Option<u8>,
+    },
     /// 单元素返回最多 5 条 XPath；多元素生成相似元素集合 XPath
     Xpath {
         #[arg(required = true, num_args = 1..=20)]

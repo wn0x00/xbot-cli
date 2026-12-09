@@ -26,6 +26,7 @@ pub fn tools() -> Vec<Value> {
         ("web_create", "Open a URL through Chrome Bridge"),
         ("web_get_active", "Attach to the active browser tab"),
         ("web_snapshot", "Return an ARIA snapshot through Chrome Bridge"),
+        ("web_screenshot", "Capture the visible tab area through Chrome Bridge"),
         ("web_xpath", "Generate DOM XPath or unverified ShadowBot context XPath candidates"),
         ("web_action", "Navigate or interact through Chrome Bridge"),
         ("web_evaluate_playwright", "Evaluate read-only JavaScript through Chrome Bridge"),
@@ -74,6 +75,7 @@ pub fn call(tool: &str, args: Value, timeout_secs: u64) -> Res<Value> {
             data.as_object_mut().unwrap().remove("snapshot");
             Ok(data)
         }),
+        "web_screenshot" => screenshot(&args, timeout),
         "web_action" => action(args, timeout),
         "web_xpath" => xpath_candidates(&args, timeout),
         "web_evaluate_playwright" => evaluate_page(&args, timeout),
@@ -81,7 +83,7 @@ pub fn call(tool: &str, args: Value, timeout_secs: u64) -> Res<Value> {
             "MCP_TOOL_UNKNOWN",
             format!("Chrome Bridge 不支持工具: {tool}"),
         )
-        .with_hint("可用工具: web_create, web_get_active, web_snapshot, web_xpath, web_action, web_evaluate_playwright")),
+        .with_hint("可用工具: web_create, web_get_active, web_snapshot, web_screenshot, web_xpath, web_action, web_evaluate_playwright")),
     }
 }
 
@@ -416,6 +418,44 @@ fn action(args: Value, timeout: Duration) -> Res<Value> {
                 "result":result,
                 "browser_context":context,
                 "python_locator":locator,
+            }))
+        },
+    )
+}
+
+fn screenshot(args: &Value, timeout: Duration) -> Res<Value> {
+    let format = args
+        .get("format")
+        .and_then(Value::as_str)
+        .unwrap_or("png")
+        .to_owned();
+    if !matches!(format.as_str(), "png" | "jpeg") {
+        return Err(BackendError::new("BAD_INPUT", "截图格式必须是 png 或 jpeg"));
+    }
+    let quality = match args.get("quality") {
+        Some(Value::Null) | None => None,
+        Some(value) => Some(
+            value
+                .as_u64()
+                .filter(|quality| *quality <= 100)
+                .ok_or_else(|| BackendError::new("BAD_INPUT", "quality 必须是 0-100"))?,
+        ),
+    };
+    with_provider_at(
+        None,
+        request_browser(args)?.as_deref(),
+        timeout,
+        |provider| {
+            let tab_id = provider.bound_tab()?;
+            let context = provider.verified_context(tab_id, None);
+            let base64 = provider.capture_visible_area(tab_id, &format, quality)?;
+            Ok(json!({
+                "success":true,
+                "backend":"chrome-bridge",
+                "format":format,
+                "image_base64":base64,
+                "browser_context":context,
+                "note":"截图会先激活目标标签页，仅抓取窗口可视区域（chrome.tabs.captureVisibleTab）"
             }))
         },
     )
@@ -1086,6 +1126,27 @@ impl Provider {
             "WEB_BRIDGE_LOAD_TIMEOUT",
             "等待页面加载完成超时",
         ))
+    }
+
+    /// chrome.tabs.captureVisibleTab：激活标签页后抓取窗口可视区域，返回纯 base64。
+    fn capture_visible_area(
+        &mut self,
+        tab_id: i64,
+        format: &str,
+        quality: Option<u64>,
+    ) -> Res<String> {
+        let mut params = json!({"tabId":tab_id,"format":format});
+        if format == "jpeg" {
+            if let Some(quality) = quality {
+                params["quality"] = json!(quality);
+            }
+        }
+        let result = self.send("browser.captureVisibleArea", params)?;
+        result
+            .as_str()
+            .filter(|base64| !base64.is_empty())
+            .map(str::to_owned)
+            .ok_or_else(|| BackendError::new("WEB_BRIDGE_BAD_RESPONSE", "截图未返回图像数据"))
     }
 
     fn aria_snapshot(&mut self, tab_id: i64) -> Res<Value> {
@@ -2141,6 +2202,7 @@ mod tests {
                 "web_create",
                 "web_get_active",
                 "web_snapshot",
+                "web_screenshot",
                 "web_xpath",
                 "web_action",
                 "web_evaluate_playwright"

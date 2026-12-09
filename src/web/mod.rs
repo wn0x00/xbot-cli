@@ -34,11 +34,18 @@ pub struct PreparedWeb {
 
 impl PreparedWeb {
     pub fn preview(&self) -> Value {
-        let mut effects = vec![if matches!(self.command, "web.snapshot" | "web.xpath") {
+        let mut effects = vec![if matches!(
+            self.command,
+            "web.snapshot" | "web.xpath" | "web.screenshot"
+        ) {
             "read"
         } else {
             "browser-action"
         }];
+        // 影刀的 captureVisibleArea 会激活目标标签页后才抓取可视区域。
+        if self.command == "web.screenshot" {
+            effects.push("activate-tab");
+        }
         if self.output.is_some() {
             effects.push("write-file");
         }
@@ -80,6 +87,13 @@ impl PreparedWeb {
             if let Some(path) = self.output {
                 save_snapshot(&path, &data)?;
                 data["snapshot_file"] = json!(path);
+            }
+        } else if self.command == "web.screenshot" {
+            let bytes = decode_screenshot(&data)?;
+            data["bytes"] = json!(bytes.len());
+            if let Some(path) = self.output {
+                save_screenshot(&path, &bytes, &data)?;
+                data["screenshot_file"] = json!(path);
             }
         } else if self.command != "web.xpath" {
             data["applied"] = json!(true);
@@ -242,8 +256,8 @@ fn output_path(output: &Option<String>) -> Res<Option<PathBuf>> {
     let path = PathBuf::from(output);
     if path.exists() {
         return Err(
-            BackendError::new("BAD_INPUT", format!("快照文件已存在: {}", path.display()))
-                .with_hint("选择一个新文件名；snapshot 不覆盖已有文件"),
+            BackendError::new("BAD_INPUT", format!("输出文件已存在: {}", path.display()))
+                .with_hint("选择一个新文件名；不覆盖已有文件"),
         );
     }
     let parent = path
@@ -253,7 +267,7 @@ fn output_path(output: &Option<String>) -> Res<Option<PathBuf>> {
     if !parent.is_dir() {
         return Err(BackendError::new(
             "BAD_INPUT",
-            format!("快照目录不存在: {}", parent.display()),
+            format!("输出目录不存在: {}", parent.display()),
         )
         .with_hint("先创建目录，或使用已有目录中的新文件名"));
     }
@@ -288,6 +302,45 @@ fn save_snapshot(path: &Path, data: &Value) -> Res<()> {
         .open(path)
         .map_err(fail)?;
     file.write_all(text.as_bytes()).map_err(fail)
+}
+
+fn decode_screenshot(data: &Value) -> Res<Vec<u8>> {
+    use base64::Engine;
+    let base64 = data["image_base64"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            BackendError::new("MCP_BAD_RESPONSE", "截图响应没有图像数据")
+                .with_data(data.clone())
+                .with_hint("截图已获取；使用 --json 检查原始结果，无需重复网页操作")
+        })?;
+    base64::engine::general_purpose::STANDARD
+        .decode(base64)
+        .map_err(|error| {
+            BackendError::new(
+                "MCP_BAD_RESPONSE",
+                format!("截图数据不是有效 base64: {error}"),
+            )
+            .with_data(data.clone())
+            .with_hint("截图已获取；使用 --json 检查原始结果，无需重复网页操作")
+        })
+}
+
+fn save_screenshot(path: &Path, bytes: &[u8], data: &Value) -> Res<()> {
+    let fail = |error: std::io::Error| {
+        BackendError::new(
+            "FILE_WRITE",
+            format!("无法保存截图 {}: {error}", path.display()),
+        )
+        .with_data(data.clone())
+        .with_hint("截图已获取；检查路径和权限，使用新文件名。不要重复之前的网页操作")
+    };
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(fail)?;
+    file.write_all(bytes).map_err(fail)
 }
 
 pub fn prepare(sub: &BrowserSub, browser: Option<&str>) -> Res<Option<PreparedWeb>> {
@@ -329,6 +382,20 @@ pub fn prepare(sub: &BrowserSub, browser: Option<&str>) -> Res<Option<PreparedWe
             python_after: false,
             output: output_path(output)?,
             display: display_options(display),
+        },
+        BrowserSub::Screenshot {
+            output,
+            image_format,
+            quality,
+        } => PreparedWeb {
+            command: "web.screenshot",
+            tool: "web_screenshot",
+            arguments: json!({"format":image_format,"quality":quality}),
+            timeout: 60,
+            snapshot_after: false,
+            python_after: false,
+            output: output_path(output)?,
+            display: Value::Null,
         },
         BrowserSub::Xpath { refs } => PreparedWeb {
             command: "web.xpath",
@@ -610,6 +677,50 @@ mod tests {
         let command = parse(&["snapshot", "--output", path.to_str().unwrap()]);
         assert_eq!(command.preview()["effects"], json!(["read", "write-file"]));
         assert!(!path.exists(), "preview wrote a file");
+    }
+
+    #[test]
+    fn screenshot_image_format_never_conflicts_with_global_output_format() {
+        let cli = Cli::try_parse_from([
+            "xbot-cli",
+            "--format",
+            "text",
+            "web",
+            "screenshot",
+            "--image-format",
+            "jpeg",
+        ])
+        .unwrap();
+        assert_eq!(cli.format, "text");
+    }
+
+    #[test]
+    fn screenshot_arguments_preview_and_base64_decode() {
+        let command = parse(&["screenshot"]);
+        assert_eq!(command.arguments, json!({"format":"png","quality":null}));
+        assert_eq!(command.command, "web.screenshot");
+        assert_eq!(command.tool, "web_screenshot");
+        let effects = command.preview()["effects"].clone();
+        assert!(effects.as_array().unwrap().contains(&json!("read")));
+        assert!(effects.as_array().unwrap().contains(&json!("activate-tab")));
+        let command = parse(&["screenshot", "--image-format", "jpeg", "--quality", "80"]);
+        assert_eq!(command.arguments, json!({"format":"jpeg","quality":80}));
+    }
+
+    #[test]
+    fn screenshot_file_decodes_base64_and_never_overwrites() {
+        let path = std::env::temp_dir()
+            .join(temporary_name("screenshot"))
+            .with_extension("png");
+        let data = json!({"image_base64":"iVBORw=="});
+        let bytes = decode_screenshot(&data).unwrap();
+        save_screenshot(&path, &bytes, &data).unwrap();
+        assert!(save_screenshot(&path, &bytes, &data).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), [0x89, 0x50, 0x4E, 0x47]);
+        std::fs::remove_file(&path).unwrap();
+        assert!(decode_screenshot(&json!({"image_base64":""})).is_err());
+        assert!(decode_screenshot(&json!({"image_base64":"%%%"})).is_err());
+        assert!(decode_screenshot(&json!({})).is_err());
     }
 
     #[test]
