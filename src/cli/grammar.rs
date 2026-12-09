@@ -41,7 +41,7 @@ pub(crate) enum Group {
     /// 查询、打开、保存、同步和发布我开发的指令
     #[command(subcommand)]
     Activity(ActivitySub),
-    /// 读取、编辑、检查与运行 Studio 流程
+    /// 读取、编辑、检查与运行应用/指令的流程
     #[command(subcommand)]
     Flow(FlowSub),
     /// 管理当前应用/指令的 Python 依赖
