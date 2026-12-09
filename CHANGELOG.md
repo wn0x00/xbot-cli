@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.12.11](https://github.com/wn0x00/xbot-cli/compare/v0.12.10...v0.12.11) (2026-12-09)
+
+v0.12.11 — activity 对齐 app、guide 命令移除与命令分组调整
+
+- `activity` 对齐 `app` 除创建外的全部功能：新增 `view` / `current` / `save` / `sync` / `publish` / `versions` / `detail` / `recycle`，委托相同客户端通道；publish / recycle 保留 `--yes` 确认门禁，写操作前核对当前资源是指令（#54）。
+- 移除 `xbot-cli guide`（breaking）：主题文档与已安装 Skill / 仓库 docs 重复；`install --skills` 的内嵌安装机制保留，错误提示与文档引用改指仓库 docs（#56）。
+- 业务命令组排序为 app、activity、flow、python、task、maintain；`python` 描述覆盖应用与指令；`info` 帮助文案精简（#54）。
+
 ## [0.12.10](https://github.com/wn0x00/xbot-cli/compare/v0.12.9...v0.12.10) (2026-12-09)
 
 v0.12.10 — info 取代 status / doctor / client
