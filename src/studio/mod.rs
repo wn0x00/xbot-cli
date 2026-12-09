@@ -1,4 +1,4 @@
-//! ShadowBot desktop client, app, activity, flow, Python dependency, and skill/guide commands.
+//! ShadowBot desktop client, app, activity, flow, Python dependency, and skill install commands.
 
 pub(crate) mod activity;
 pub(crate) mod app;

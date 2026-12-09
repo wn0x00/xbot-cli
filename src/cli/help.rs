@@ -145,7 +145,6 @@ fn examples(path: &[&str]) -> &'static [&'static str] {
             "xbot-cli oapi auth login --ak <AccessKeyId> --sk-stdin",
             "xbot-cli oapi robot list --json",
             "xbot-cli oapi job start --app <appUuid> --robot <accountName> --yes --json",
-            "xbot-cli guide cli-contract",
         ],
         ["oapi", "api"] => &[
             "xbot-cli oapi api list --json",

@@ -22,7 +22,7 @@ function invoke(args, input) {
   });
 }
 
-test('extended parameter preview, schema, guide, and fail-closed catalog stay offline', () => {
+test('extended parameter preview, schema, and fail-closed catalog stay offline', () => {
   const result = invoke(
     [
       'flow', 'params', 'set', 'process2', '--operations', '-',
@@ -59,8 +59,4 @@ test('extended parameter preview, schema, guide, and fail-closed catalog stay of
   );
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /password/);
-
-  const guide = invoke(['guide', 'flow-parameters']);
-  assert.equal(guide.status, 0, guide.stderr);
-  assert.match(guide.stdout, /readback_verified/);
 });

@@ -50,7 +50,7 @@ description: 诊断和维护已有影刀指令、指令集及调用流程，处�
 
 CLI 观察/准备条件、模块测试、原调用复现分别记录。影刀窗口仅在原流程操作影刀自身时作为业务目标；AST 用途信号不证明平台，UIA 资产不能交 Web 引擎。
 
-需要可视化指令与 Python 对照或 Flow 转 Code 时，通过 `xbot-cli guide flow-mapping` 按原 `name` / function 检索共用的完整调用对照，只核对受影响条目、参数、返回与异常差异，不据候选调用重写原流程。
+需要可视化指令与 Python 对照或 Flow 转 Code 时，按原 `name` / function 在 [flow-mapping 完整调用对照](https://github.com/wn0x00/xbot-cli/blob/main/docs/xbot-visual-to-xbot.md) 检索，只核对受影响条目、参数、返回与异常差异，不据候选调用重写原流程。
 
 ## 文案、开关与分组
 

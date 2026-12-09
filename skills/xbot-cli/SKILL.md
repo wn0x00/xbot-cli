@@ -17,11 +17,11 @@ xbot-cli schema flow source read
 
 | 能力 | 入口 |
 | --- | --- |
-| 离线帮助、指南、版本及安装更新 | help/schema/guide/version、install/update；重装覆盖内置 Skill，update 不隐式升级 |
+| 离线帮助、版本及安装更新 | help/schema/version、install/update；重装覆盖内置 Skill，update 不隐式升级 |
 | 客户端与工程 | info 一条命令汇总客户端/运行状态/通道健康；app、activity；核对实际 provider 与工程身份 |
 | 源码、参数、运行、日志与依赖 | flow、task、python package |
 | 浏览器/原生控件与底层工具 | web、win32、tool studio/browser；按各自前提发现能力，不一律要求打开设计器 |
-| 元数据和定位维护 | maintain metadata/web/windows；模板及应用模块用 maintain resources/export，依赖和详细接口查 guide maintain-runtime |
+| 元数据和定位维护 | maintain metadata/web/windows；模板及应用模块用 maintain resources/export，依赖和详细接口见 [maintain-runtime](https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md) |
 | SDK 与企业 API | Copilot 查实际 API；oapi 仅用户明确选择时用 |
 
 命令批次、输入文件、MCP 差异、VisualFlow、运行任务及 Web/Windows 示例集中在 [操作参考](references/operations.md)，只读所需章节。缺命令时说明能力差异，不编造 flag；没有通用 `xbot-cli repair`。
@@ -57,4 +57,4 @@ xbot-cli app open <app-id> --json
 
 **未经用户明确允许不得调整已有指令/模块名称、启用状态或分组；已有指令编码禁止修改，即使用户要求也须拒绝并提醒“已发布指令修改指令编码将影响线上调用”。** 新增指令或参数必须按 [完成清单](../xbot-activity-dev/SKILL.md#completion) 落实指令描述、参数、中文 label/说明、动作描述及展示/保存重开验收。
 
-三份 Skill 同级安装，配套缺失仍可用现场帮助完成独立查询，写入前补可靠契约。Skills 只保存规范和操作流程，根目录 openai.yaml 保存用途注释与元数据。实现、模板及完整调用对照由 CLI 内置，通过 maintain 和 guide 访问；安装读取当前可执行文件中的版本，不实时读取 GitHub。
+三份 Skill 同级安装，配套缺失仍可用现场帮助完成独立查询，写入前补可靠契约。Skills 只保存规范和操作流程，根目录 openai.yaml 保存用途注释与元数据。实现与模板由 CLI 内置，通过 maintain 访问；完整调用对照见 [flow-mapping 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/xbot-visual-to-xbot.md)；安装读取当前可执行文件中的版本，不实时读取 GitHub。

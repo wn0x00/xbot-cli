@@ -50,14 +50,14 @@ xbot-cli flow params list <flow-id> --expect-app <app-id> --json
 
 `params.json` 可为数组或 `{"operations":[...]}`；stdin 用 `--operations -`。
 
-参数批次结构、类型与默认值示例查 `xbot-cli guide flow-parameters`；按现场 schema 准备工程外 JSON 输入文件。
+参数批次结构、类型与默认值示例见 [flow-parameters 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/flow-parameters.md)；按现场 schema 准备工程外 JSON 输入文件。
 
 - upsert 的 direction/type 必填；新增 name 为合法 Python 标识符。type 使用本机 types 返回的精确 ID，不把对象类型改成 any；目录是静态资源，不保证所有编辑器都可选。没有 password 参数类型。
 - kind 为 Text/Expression，建议显式给出；value 是文本或 Python 表达式源码的**字符串**，不是 JSON 原生数组或布尔值。省略值、空串、`None` 与对象创建分别处理，不为获得默认值执行表达式。
 - 同类型同方向更新保留省略字段；改类型/方向的默认行为按实际后端。正式默认值见 [开发规范](../../xbot-activity-dev/SKILL.md#codeflow)，不要把示例变成正式兜底值。
 - copilot 主流程 In 仅支持 int/float/str/bool/file；子流程按客户端注册类型。新 str/file 默认 Text，表达式省略初值为 `None`；需要 `0/False/[]` 时显式写 kind/value。
 - copilot 连续不重名 upsert 合并请求，remove 或重复名称分批顺序执行；无跨请求事务。读取 completed_count/results/cause，回读现状后只补未完成项。客户端原生保存，CLI 不附加 legacy 磁盘/reload 流程。
-- legacy 适配要求目标流程已本地保存、无运行任务，操作期间不并发编辑；CLI 完成保存、本地元数据适配、reload 与回读，**此参数命令不调用 sync 关闭设计器**。失败按阶段和回读恢复，不手工重放整批。省略值的详细旧版规则直接查 `guide flow-parameters`。
+- legacy 适配要求目标流程已本地保存、无运行任务，操作期间不并发编辑；CLI 完成保存、本地元数据适配、reload 与回读，**此参数命令不调用 sync 关闭设计器**。失败按阶段和回读恢复，不手工重放整批。省略值的详细旧版规则见 [flow-parameters 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/flow-parameters.md)。
 - dry-run 不验证实时类型目录、表达式、权限或客户端接受性。参数声明存在也不证明原入口实际消费了该值。
 
 <a id="runs"></a>

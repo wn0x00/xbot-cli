@@ -559,7 +559,7 @@ impl PreparedMaintenance {
             Operation::Resources => {
                 let resources: Vec<Value> = Resource::value_variants().iter().map(|r| json!({"name":r.name(), "kind":if matches!(r, Resource::CollectionModule | Resource::UiaModule | Resource::ActivityExample) {"python_module"} else {"json_template"}})).collect();
                 Ok((
-                    json!({"resources":resources, "embedded":true, "version":env!("CARGO_PKG_VERSION"), "hint":"maintain export <resource> --out <新文件>；guide maintain-runtime 查看用途和接口"}),
+                    json!({"resources":resources, "embedded":true, "version":env!("CARGO_PKG_VERSION"), "hint":"maintain export <resource> --out <新文件>；接口文档见 https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md"}),
                     vec![],
                 ))
             }

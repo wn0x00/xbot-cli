@@ -12,7 +12,7 @@
 | 集合且有独立完整键清单及逐键字段 | 从 CLI 导出 collection-module，在应用真实 browser 对象上按集合合同验证 |
 | 已发出动作或结果未知 | 先续查原运行与业务对账，禁止换定位重放 |
 
-依赖、合同字段与模板用途按需查 `xbot-cli guide maintain-runtime`、`guide locator-contracts`。普通故障不要求准备全部材料；受控工具不支持时继续可靠常规诊断，不伪造页面属性或历史身份。
+依赖、合同字段与模板用途按需查阅 [maintain-runtime](https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md) 与 [locator-contracts](https://github.com/wn0x00/xbot-cli/blob/main/docs/locator-maintenance.md) 文档。普通故障不要求准备全部材料；受控工具不支持时继续可靠常规诊断，不伪造页面属性或历史身份。
 
 ## 诊断与身份
 

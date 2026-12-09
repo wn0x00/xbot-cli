@@ -152,7 +152,7 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["tool", ..] => (&["read"], "service", false, "none"),
         ["install"] => (&["write_files"], "local", true, "none"),
         ["update"] => (&["self_update"], "local", false, "none"),
-        ["schema" | "guide" | "help" | "version"] => (&["read"], "local", false, "none"),
+        ["schema" | "help" | "version"] => (&["read"], "local", false, "none"),
         _ => (&["review_required"], "unknown", false, "review_required"),
     };
     CommandMetadata {
@@ -241,7 +241,7 @@ pub fn cmd_schema(root: &Command, path: &[String]) -> Res<CmdOut> {
             "error": "stderr in selected result format; semantic non-zero exit",
             "help": "bare command and groups show concise text help, exit 0; --help or help <path> show details; --json requests compact structured help; missing leaf arguments fail",
             "formats": ["auto", "text", "json", "pretty"],
-            "discovery": "help is text even in pipes unless a JSON format is explicit; schema defaults to JSON; guide defaults to Markdown text",
+            "discovery": "help is text even in pipes unless a JSON format is explicit; schema defaults to JSON",
             "exit_codes": {"0":"success","1":"operation","2":"validation","3":"authentication","4":"network","5":"conflict","6":"internal_or_protocol","10":"confirmation"},
             "dry_run": "local input validation and action preview only; runtime context, permissions and backend acceptance are not verified",
             "expect_app": "assert the current application before Studio commands; dry-run does not verify this runtime condition",
@@ -510,7 +510,9 @@ fn input_shapes(path: &[&str]) -> Value {
 
 fn dynamic_schema_hint(path: &[&str]) -> Option<&'static str> {
     match path {
-        ["maintain", ..] => Some("xbot-cli guide maintain-runtime"),
+        ["maintain", ..] => {
+            Some("https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md")
+        }
         ["oapi", "api", "call"] => Some("xbot-cli oapi api schema <endpoint>"),
         ["tool", "studio", ..] => Some("xbot-cli tool studio schema <tool>"),
         ["tool", "browser", ..] => Some("xbot-cli tool browser schema <tool>"),
@@ -757,7 +759,7 @@ mod tests {
             command_metadata(&["future", "write"]).confirmation,
             "review_required"
         );
-        assert_eq!(paths.len(), 186, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
+        assert_eq!(paths.len(), 185, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
     }
 
     #[test]

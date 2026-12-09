@@ -207,7 +207,7 @@ fn run(args: Vec<OsString>, terminal: bool) -> i32 {
     let mode = if !cli.json && cli.format == "auto" {
         match cli.group.as_ref() {
             Some(Group::Schema { .. }) => OutputMode::Json,
-            Some(Group::Guide { .. } | Group::Version) => OutputMode::Text,
+            Some(Group::Version) => OutputMode::Text,
             _ => output::resolve_mode(&cli.format, false, terminal),
         }
     } else {
