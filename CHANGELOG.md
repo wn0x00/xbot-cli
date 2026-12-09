@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.12.9](https://github.com/wn0x00/xbot-cli/compare/v0.12.8...v0.12.9) (2026-12-09)
+
+v0.12.9 — info 聚合总览与 web open 无窗口自动恢复
+
+- 新增 `xbot-cli info`：一条命令聚合 client info（客户端身份/版本/后端）、status（console/studio/当前应用）与 doctor（shell-cli / Studio MCP / View 通道健康），类似 `docker info`；任一通道失败降级为 `runtime` / `health` 字段级错误，整体仍返回 ok；`status` / `doctor` / `client info` 语义不变（#50）。
+- `web open` 自动恢复无窗口浏览器：桥管道常驻时浏览器未运行/无窗口会导致 `chrome.create` 报 "No current window"，现在自动为当前管道对应的浏览器打开新窗口并在期限内重试；默认模式按管道前缀反查确切浏览器，影刀浏览器（cef）解析固定安装路径的 ShadowBot Browser 可执行文件；显式 `XBOT_WEB_PIPE` 不自动恢复，最终失败错误带 `retryable:true` 与操作 hint（#50）。
+
 ## [0.12.8](https://github.com/wn0x00/xbot-cli/compare/v0.12.7...v0.12.8) (2026-12-09)
 
 v0.12.8 — 移除 wiki 命令
