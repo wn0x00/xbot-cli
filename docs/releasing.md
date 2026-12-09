@@ -31,6 +31,8 @@ npm test
 npm run test:package
 ```
 
+如本地已安装 `cargo-audit`，发版前再执行一次 `cargo audit` 确认锁定依赖无已知漏洞（CI 每周定时审计可能滞后一周）。
+
 4. 提交仅包含 `Cargo.toml`、`Cargo.lock`、`package.json`、`package-lock.json`、`CHANGELOG.md` 的发版准备 PR，CI 通过后 Squash 合并到 `main`。
 5. 回到本地同步 `main`，在该提交上创建并推送稳定版注释 tag（不推 `--tags`，不移动已发布 tag）：
 

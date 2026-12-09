@@ -45,6 +45,7 @@
     "preinstall": "node scripts/preinstall.cjs",
     "pretest": "npm run build",
     "test": "cargo test --locked && npm run test:npm && npm run test:skill",
+    "pretest:npm": "node scripts/check-native.cjs",
     "test:npm": "node --test --test-concurrency=1 tests/npm/*.test.cjs",
     "test:skill": "node --test --test-concurrency=1 tests/skill/*.test.cjs",
     "test:win32-live": "python -X utf8 tests/win32_actions_live.py native/win32-x64/xbot-cli.exe",

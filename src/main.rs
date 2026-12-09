@@ -224,6 +224,28 @@ fn run(args: Vec<OsString>, terminal: bool) -> i32 {
 }
 
 fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        let message = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_owned())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown panic".into());
+        let location = info
+            .location()
+            .map(|loc| format!("{}:{}", loc.file(), loc.line()));
+        let envelope = json!({"ok":false,"data":{"panic_location":location},"error":{
+            "type":"internal","code":"INTERNAL_PANIC",
+            "message":format!("内部异常: {message}"),
+            "retryable":false,
+            "hint":"这是未预期的程序错误，请连同完整输出上报；本次操作未保证完成"}});
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "{}",
+            serde_json::to_string(&envelope).unwrap_or_default()
+        );
+    }));
     let terminal = std::io::stdout().is_terminal();
     let code = run(std::env::args_os().collect(), terminal);
     std::process::exit(code);
