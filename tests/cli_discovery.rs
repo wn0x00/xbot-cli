@@ -334,7 +334,7 @@ fn missing_leaf_arguments_retain_parameter_names_and_usage() {
     for (args, required) in [
         (vec!["--json", "app", "open"], "APP_ID"),
         (vec!["--json", "flow", "code", "write"], "--file"),
-        (vec!["--json", "wiki", "read"], "DOC_IDS"),
+        (vec!["--json", "task", "run"], "APP_ID"),
     ] {
         let value = json_error(&args);
         let evidence = value.to_string();

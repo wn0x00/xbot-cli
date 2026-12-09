@@ -65,7 +65,7 @@ fn envelope(output: &Output, expected: i32) -> Value {
 fn missing_leaf_arguments_are_errors_but_command_groups_are_discoverable() {
     for args in [
         vec!["app", "open"],
-        vec!["wiki", "read"],
+        vec!["flow", "code", "write"],
         vec!["--expect-app", "invalid", "--dry-run"],
         vec!["--yes"],
     ] {

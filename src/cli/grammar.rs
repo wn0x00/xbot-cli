@@ -70,9 +70,6 @@ pub(crate) enum Group {
     /// 底层工具的发现、schema 与调用
     #[command(subcommand)]
     Tool(ToolChannel),
-    /// 影刀官方知识库
-    #[command(subcommand)]
-    Wiki(WikiSub),
     /// 影刀开放平台 Open API:授权、应用、机器人、调度与日志
     #[command(
         name = "oapi",
@@ -820,19 +817,6 @@ pub(crate) enum BrowserInventorySub {
         /// 同时显示 DLL 判定未安装插件但有程序路径的浏览器
         #[arg(long)]
         all: bool,
-    },
-}
-
-#[derive(Subcommand)]
-pub(crate) enum WikiSub {
-    /// 列出官方知识库文档
-    List,
-    /// 搜索知识库
-    Search { query: String },
-    /// 读取一个或多个文档
-    Read {
-        #[arg(required = true, num_args = 1..)]
-        doc_ids: Vec<String>,
     },
 }
 

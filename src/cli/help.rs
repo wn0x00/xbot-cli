@@ -215,7 +215,6 @@ fn examples(path: &[&str]) -> &'static [&'static str] {
             "xbot-cli web browser list --json",
             "xbot-cli web browser list --all --json",
         ],
-        ["wiki"] => &["xbot-cli wiki list", "xbot-cli wiki search CodeFlow"],
         _ => &[],
     }
 }

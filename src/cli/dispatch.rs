@@ -182,11 +182,6 @@ pub fn execute(group: Group) -> Res<CmdOut> {
                 .ok_or_else(|| BackendError::new("BAD_ARGS", "未知网页操作"))?
                 .execute(),
         },
-        Group::Wiki(sub) => match sub {
-            WikiSub::List => e::wiki_list(),
-            WikiSub::Search { query } => e::wiki_search(&query),
-            WikiSub::Read { doc_ids } => e::wiki_read(&doc_ids),
-        },
         Group::Schema { path } => schema::cmd_schema(&Cli::command(), &path),
         Group::Guide { topic } => guide::cmd_guide(topic.as_deref()),
         Group::Install { skills, global } => {

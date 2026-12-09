@@ -140,7 +140,7 @@ ref 绑定进程实例、窗口、祖先链和 RuntimeId；缺身份拒绝动作
 
 `client info` 分开读取 cli.version、运行 client.version/processes、shell_cli.backend、studio_mcp provider/endpoint；后端目录可能被覆盖，不代表运行客户端版本。外层 ok 不代表各通道成功，检查 partial/detection_complete。多实例或不可读路径保留未知。
 
-legacy 常用 `/api/v1/mcp`，copilot 常用 `/api/v1/copilot-mcp/mcp`；按实际接口发现分流。copilot 提供 xbot-bash/execute_cell，旧 wiki/块 JSON/按 block_id 运行快照等没有完全对应接口，缺能力返回 `MCP_CAPABILITY_UNAVAILABLE`。
+legacy 常用 `/api/v1/mcp`，copilot 常用 `/api/v1/copilot-mcp/mcp`；按实际接口发现分流。copilot 提供 xbot-bash/execute_cell，旧版块 JSON/按 block_id 运行快照等没有完全对应接口，缺能力返回 `MCP_CAPABILITY_UNAVAILABLE`。
 
 ```powershell
 xbot-cli tool studio list --json
