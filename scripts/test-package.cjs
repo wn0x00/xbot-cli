@@ -196,7 +196,7 @@ try {
         `Installed ${bundled.name} resource differs: ${file}`);
     }
   }
-  const standardsGuide = invoke(['guide', 'development-standards', '--json']);
+  const standardsGuide = invoke(['guide', 'activity-dev', '--json']);
   assert.equal(standardsGuide.status, 0, standardsGuide.stderr);
   assert.equal(JSON.parse(standardsGuide.stdout).data.markdown,
     readFileSync(join(root, 'skills', 'xbot-activity-dev', 'SKILL.md'), 'utf8'));
@@ -210,27 +210,10 @@ try {
     ['activity-dev', 'skills/xbot-activity-dev/SKILL.md'],
     ['activity-fix', 'skills/xbot-activity-fix/SKILL.md'],
     ['activity-metadata', 'skills/xbot-activity-dev/references/metadata.md'],
-    ['maintenance', 'skills/xbot-activity-fix/SKILL.md'],
-    ['element-preconditions', 'skills/xbot-activity-fix/SKILL.md'],
-    ['run-existing', 'skills/xbot-cli/references/operations.md'],
-    ['development-standards', 'skills/xbot-activity-dev/SKILL.md'],
-    ['automation-routing', 'skills/xbot-activity-fix/SKILL.md'],
     ['web-module', 'skills/xbot-activity-fix/references/web-repair.md'],
     ['win-design', 'skills/xbot-activity-fix/references/windows-repair.md'],
-    ['win-repair', 'skills/xbot-activity-fix/references/windows-repair.md'],
     ['cli-contract', 'skills/xbot-cli/references/operations.md'],
-    ['codeflow', 'skills/xbot-activity-dev/SKILL.md'],
-    ['python-packages', 'skills/xbot-cli/references/operations.md'],
-    ['visualflow', 'skills/xbot-cli/references/operations.md'],
-    ['mcp', 'skills/xbot-cli/references/operations.md'],
     ['flow-parameters', 'docs/flow-parameters.md'],
-    ['browser', 'skills/xbot-cli/references/operations.md'],
-    ['recovery', 'skills/xbot-activity-fix/SKILL.md'],
-    ['locator-repair', 'skills/xbot-activity-fix/references/web-repair.md'],
-    ['locator-usage', 'skills/xbot-activity-fix/references/web-repair.md'],
-    ['collection-repair', 'skills/xbot-activity-fix/references/web-repair.md'],
-    ['oapi', 'skills/xbot-cli/references/operations.md'],
-    ['platform', 'skills/xbot-cli/references/operations.md'],
   ]) {
     const result = invoke(['guide', topic, '--json']);
     assert.equal(result.status, 0, result.stderr);

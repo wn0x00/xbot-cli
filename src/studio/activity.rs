@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use crate::oapi::{self, cli as oapi_cli};
 use crate::runtime::CmdOut;
-use crate::runtime::{BackendError, Res};
+use crate::runtime::{self, BackendError, Res};
 use crate::studio::app;
 
 const SOURCE_PAGE_SIZE: u32 = 100;
@@ -119,6 +119,56 @@ pub fn open(activity_id: &str, timeout: u64, force: bool) -> Res<CmdOut> {
     ensure_activity(&data)?;
     data["command"] = json!("activity.open");
     Ok((data, next))
+}
+
+pub fn view(activity_id: &str, timeout: u64) -> Res<CmdOut> {
+    let (mut data, _) = app::app_view(activity_id, timeout)?;
+    // View 是只读模式;能读到当前信息就核对指令身份
+    if let Ok(info) = runtime::mcp("app.get_info", json!({}), 15) {
+        ensure_activity(&info)?;
+    }
+    data["command"] = json!("activity.view");
+    Ok((
+        data,
+        vec!["xbot-cli activity open <activity-id>   # 要开发请用编辑模式重开".into()],
+    ))
+}
+
+pub fn current() -> Res<CmdOut> {
+    Ok((current_activity_info()?, vec![]))
+}
+
+pub fn save() -> Res<CmdOut> {
+    current_activity_info()?;
+    app::app_save()
+}
+
+pub fn sync() -> Res<CmdOut> {
+    current_activity_info()?;
+    app::app_sync()
+}
+
+pub fn publish(activity_id: &str, log: Option<&str>) -> Res<CmdOut> {
+    app::app_publish(activity_id, log)
+}
+
+pub fn versions(activity_id: &str) -> Res<CmdOut> {
+    app::app_versions(activity_id)
+}
+
+pub fn detail(activity_id: &str) -> Res<CmdOut> {
+    app::app_detail(activity_id)
+}
+
+pub fn recycle(activity_id: &str) -> Res<CmdOut> {
+    app::app_recycle(activity_id)
+}
+
+/// 当前 Studio 上下文必须是指令;读不到身份信息时不放行写操作。
+fn current_activity_info() -> Res<Value> {
+    let info = runtime::mcp("app.get_info", json!({}), 130)?;
+    ensure_activity(&info)?;
+    Ok(info)
 }
 
 fn ensure_activity(data: &Value) -> Res<()> {

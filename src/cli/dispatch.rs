@@ -47,6 +47,21 @@ pub fn execute(group: Group) -> Res<CmdOut> {
                 timeout,
                 force,
             } => crate::studio::activity::open(&activity_id, timeout, force),
+            ActivitySub::View {
+                activity_id,
+                timeout,
+            } => crate::studio::activity::view(&activity_id, timeout),
+            ActivitySub::Current => crate::studio::activity::current(),
+            ActivitySub::Save => crate::studio::activity::save(),
+            ActivitySub::Sync => crate::studio::activity::sync(),
+            ActivitySub::Publish { activity_id, log } => {
+                crate::studio::activity::publish(&activity_id, log.as_deref())
+            }
+            ActivitySub::Versions { activity_id } => {
+                crate::studio::activity::versions(&activity_id)
+            }
+            ActivitySub::Detail { activity_id } => crate::studio::activity::detail(&activity_id),
+            ActivitySub::Recycle { activity_id } => crate::studio::activity::recycle(&activity_id),
         },
         Group::Tool(channel) => tool_command(channel),
         Group::Diag => m::cmd_diag(),

@@ -35,23 +35,23 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Group {
-    /// CLI 内置的元数据检查、定位维护及模板/应用模块导出
-    Maintain(crate::maintenance::cli::Maintenance),
-    /// 管理当前 Studio 应用的 Python 依赖
-    #[command(subcommand)]
-    Python(PythonSub),
     /// 创建、打开、保存、同步和发布应用
     #[command(subcommand)]
     App(AppSub),
-    /// 查询并打开我开发的指令
+    /// 查询、打开、保存、同步和发布我开发的指令
     #[command(subcommand)]
     Activity(ActivitySub),
     /// 读取、编辑、检查与运行 Studio 流程
     #[command(subcommand)]
     Flow(FlowSub),
+    /// 管理当前应用/指令的 Python 依赖
+    #[command(subcommand)]
+    Python(PythonSub),
     /// 已发布应用的运行任务,默认使用客户端通道
     #[command(subcommand)]
     Task(TaskSub),
+    /// CLI 内置的元数据检查、定位维护及模板/应用模块导出
+    Maintain(crate::maintenance::cli::Maintenance),
     /// 网页操作:打开、快照、点击、填写与导航
     #[command(name = "web", visible_alias = "browser")]
     Browser {
@@ -91,7 +91,7 @@ pub(crate) enum Group {
         #[arg(long)]
         global: bool,
     },
-    /// 汇总客户端、运行状态与通道健康信息(类似 docker info)
+    /// 汇总客户端、运行状态与通道健康信息
     Info,
     /// 输出 CLI 版本
     Version,
@@ -420,6 +420,30 @@ pub(crate) enum ActivitySub {
         #[arg(long)]
         force: bool,
     },
+    /// URL 协议只读查看指令
+    View {
+        activity_id: String,
+        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
+    },
+    /// Studio 当前指令完整信息
+    Current,
+    /// 保存、编译并静态检查当前指令
+    Save,
+    /// 同步当前指令到云端并关闭编辑器
+    Sync,
+    /// 发布指令并轮询版本确认(需 --yes)
+    Publish {
+        activity_id: String,
+        #[arg(long)]
+        log: Option<String>,
+    },
+    /// 指令版本历史
+    Versions { activity_id: String },
+    /// 指令详情
+    Detail { activity_id: String },
+    /// 指令移入回收站(需 --yes)
+    Recycle { activity_id: String },
 }
 
 #[derive(Subcommand)]
