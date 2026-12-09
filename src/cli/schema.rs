@@ -79,6 +79,12 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         | ["maintain", "export"] => (&["read", "write_new_file"], "local", true, "none"),
         ["activity", "list"] => (&["read"], "platform", true, "none"),
         ["activity", "open"] => (&["change_studio_context"], "console", true, "when_force"),
+        ["activity", "view"] => (&["open_view"], "console", true, "none"),
+        ["activity", "current"] => (&["read"], "studio", false, "none"),
+        ["activity", "save"] => (&["write"], "studio", true, "none"),
+        ["activity", "sync"] => (&["write", "close_studio"], "studio", true, "none"),
+        ["activity", "publish" | "recycle"] => (&["write"], "console", true, "always"),
+        ["activity", ..] => (&["read"], "console", false, "none"),
         ["app", "current"] => (&["read"], "studio", false, "none"),
         ["app", "save"] => (&["write"], "studio", true, "none"),
         ["app", "sync"] => (&["write", "close_studio"], "studio", true, "none"),
@@ -751,7 +757,7 @@ mod tests {
             command_metadata(&["future", "write"]).confirmation,
             "review_required"
         );
-        assert_eq!(paths.len(), 178, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
+        assert_eq!(paths.len(), 186, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
     }
 
     #[test]

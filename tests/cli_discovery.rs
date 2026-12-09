@@ -286,20 +286,20 @@ fn guide_is_readable_markdown_unless_json_is_requested() {
 }
 
 #[test]
-fn development_standards_guide_is_available_offline() {
+fn activity_dev_guide_is_available_offline() {
     let index = json_success(&invoke(&["guide", "--json"]));
     assert!(index["data"]["topics"]
         .as_array()
         .unwrap()
         .iter()
-        .any(|entry| entry["topic"] == "development-standards"));
-    let value = json_success(&invoke(&["guide", "development-standards", "--json"]));
-    assert_eq!(value["data"]["topic"], "development-standards");
+        .any(|entry| entry["topic"] == "activity-dev"));
+    let value = json_success(&invoke(&["guide", "activity-dev", "--json"]));
+    assert_eq!(value["data"]["topic"], "activity-dev");
     assert_eq!(
         value["data"]["markdown"],
         include_str!("../skills/xbot-activity-dev/SKILL.md")
     );
-    let markdown = stdout(&invoke(&["guide", "development-standards"]));
+    let markdown = stdout(&invoke(&["guide", "activity-dev"]));
     assert_eq!(
         markdown.trim(),
         value["data"]["markdown"].as_str().unwrap().trim()

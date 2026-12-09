@@ -22,7 +22,7 @@ xbot-cli update --check
 操作影刀客户端前，先确认客户端状态与实际 MCP 通道：
 
 ```powershell
-xbot-cli info --json    # 一条命令汇总客户端版本、安装目录、MCP 协议（6.3 / 6.4）、运行状态与通道健康（类似 docker info；通道异常降级为字段错误，不整体失败）
+xbot-cli info --json    # 一条命令汇总客户端版本、安装目录、MCP 协议（6.3 / 6.4）、运行状态与通道健康（通道异常降级为字段错误，不整体失败）
 ```
 
 > [!TIP]

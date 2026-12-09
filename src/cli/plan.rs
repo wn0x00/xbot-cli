@@ -527,7 +527,11 @@ pub fn prepare(group: Group) -> Res<PreparedCommand> {
                     AppSub::Publish { .. }
                         | AppSub::Recycle { .. }
                         | AppSub::Open { force: true, .. }
-                ) | Group::Activity(ActivitySub::Open { force: true, .. })
+                ) | Group::Activity(
+                    ActivitySub::Open { force: true, .. }
+                        | ActivitySub::Publish { .. }
+                        | ActivitySub::Recycle { .. }
+                )
             );
             Ok(PreparedCommand {
                 operation: Operation::Command(group),
@@ -557,6 +561,28 @@ fn describe(group: &Group) -> Res<Option<Value>> {
             app_target(activity_id)?,
             json!({"force": force, "timeout": timeout}),
         ),
+        Group::Activity(ActivitySub::View {
+            activity_id,
+            timeout,
+        }) => (
+            "activity.view",
+            app_target(activity_id)?,
+            json!({"timeout": timeout}),
+        ),
+        Group::Activity(ActivitySub::Save) => ("activity.save", json!("current"), json!({})),
+        Group::Activity(ActivitySub::Sync) => (
+            "activity.sync",
+            json!("current"),
+            json!({"shell_args":app::STUDIO_SYNC_ARGS}),
+        ),
+        Group::Activity(ActivitySub::Publish { activity_id, log }) => (
+            "activity.publish",
+            app_target(activity_id)?,
+            json!({"log": log}),
+        ),
+        Group::Activity(ActivitySub::Recycle { activity_id }) => {
+            ("activity.recycle", app_target(activity_id)?, json!({}))
+        }
         Group::App(AppSub::Open {
             app_id,
             force,

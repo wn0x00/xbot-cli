@@ -258,7 +258,7 @@ pub fn connection() -> Res<Value> {
 pub(crate) fn unsupported(tool: &str) -> BackendError {
     BackendError::new("MCP_CAPABILITY_UNAVAILABLE", format!("当前 MCP 不提供此接口: {tool}"))
         .with_data(json!({"tool":tool,"applied":false,"status":"not_started"}))
-        .with_hint("6.4 使用 flow source read/write/edit 编辑可视化流程；tool studio list/schema 查看实际工具，guide mcp 查看兼容说明")
+        .with_hint("6.4 使用 flow source read/write/edit 编辑可视化流程；tool studio list/schema 查看实际工具，guide cli-contract 查看兼容说明")
 }
 
 // ShadowBot's parser accepts quoted strings with backslash/quote escaping and literal newlines.
@@ -387,7 +387,7 @@ fn translate(tool: &str, args: &Value) -> Res<Value> {
     };
     for key in args.as_object().expect("object validated").keys() {
         if !options.iter().any(|(name, _)| name == key) && !special.contains(&key.as_str()) {
-            return Err(unsupported(tool).with_hint(format!("6.4 兼容映射不支持参数 {key}；未执行操作。请查看 tool studio schema xbot-bash 和 guide mcp")));
+            return Err(unsupported(tool).with_hint(format!("6.4 兼容映射不支持参数 {key}；未执行操作。请查看 tool studio schema xbot-bash 和 guide cli-contract")));
         }
     }
     if args["force"] == true {
