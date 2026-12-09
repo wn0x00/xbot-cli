@@ -88,6 +88,7 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["app", "publish" | "recycle"] => (&["write"], "console", true, "always"),
         ["app", ..] | ["status" | "doctor" | "state"] => (&["read"], "console", false, "none"),
         ["client", ..] => (&["read"], "local_and_service", false, "none"),
+        ["info"] => (&["read"], "local_and_service", false, "none"),
         ["python", "package", "install" | "uninstall"] => (
             &["modify_python_environment", "write_app_dependencies"],
             "studio",
@@ -537,6 +538,7 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
         ],
         ["python", "package", "uninstall"] => &["xbot-cli python package uninstall openpyxl --expect-app <app-id> --json"],
         ["client", "info"] => &["xbot-cli client info", "xbot-cli client info --json"],
+        ["info"] => &["xbot-cli info", "xbot-cli info --json"],
         ["app", "sync"] => &[
             "xbot-cli app sync --expect-app <app-id> --dry-run --json",
             "xbot-cli app sync --expect-app <app-id> --json",
@@ -751,7 +753,7 @@ mod tests {
             command_metadata(&["future", "write"]).confirmation,
             "review_required"
         );
-        assert_eq!(paths.len(), 180, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
+        assert_eq!(paths.len(), 181, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
     }
 
     #[test]

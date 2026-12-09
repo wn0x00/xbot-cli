@@ -105,7 +105,7 @@ xbot-cli web xpath <ref> --browser edge --json
 
 open/active 绑定管道与标签，用户切换活动标签不会自动换页；active 显式重绑，goto 在受控页跳转。`XBOT_WEB_SESSION` 隔离脚本绑定，不创建独立 profile；`XBOT_WEB_PIPE/TAB_ID` 可指定上下文，绑定过期后重绑。显式 pipe 与 browser 冲突会拒绝。
 
-仅 `web open --browser <id>` 可在目标未运行时按发现的绝对 exePath 启动一次，最多等 20 秒扩展连接；不指定 browser、显式 pipe、cef 及其他动作不自动启动。失败不换浏览器、不重放动作。
+仅 `web open --browser <id>` 可在目标未运行时按发现的绝对 exePath 启动一次，最多等 20 秒扩展连接；不指定 browser、显式 pipe 及其他动作不自动启动。失败不换浏览器、不重放动作。open 时桥已连接但报 "No current window"（浏览器无窗口，如后台运行的影刀浏览器）会自动为当前管道对应浏览器打开新窗口并重试一次；显式 `XBOT_WEB_PIPE` 不自动恢复，错误带 retryable:true 与操作建议。
 
 常用命令有 open/active/snapshot、click/dblclick/hover、fill/type/press、check/uncheck/select、goto/reload/go-back/go-forward/close。fill 清空后填写，type 向焦点输入，select 使用 option value。日期、上传、下载等专用能力查 `tool browser list/schema/call`。当前没有通用 tabs/storage/trace 或独立 screenshot 命令。
 
@@ -138,7 +138,7 @@ ref 绑定进程实例、窗口、祖先链和 RuntimeId；缺身份拒绝动作
 <a id="mcp"></a>
 ## MCP 兼容与能力发现
 
-`client info` 分开读取 cli.version、运行 client.version/processes、shell_cli.backend、studio_mcp provider/endpoint；后端目录可能被覆盖，不代表运行客户端版本。外层 ok 不代表各通道成功，检查 partial/detection_complete。多实例或不可读路径保留未知。
+`client info` 分开读取 cli.version、运行 client.version/processes、shell_cli.backend、studio_mcp provider/endpoint；后端目录可能被覆盖，不代表运行客户端版本。外层 ok 不代表各通道成功，检查 partial/detection_complete。多实例或不可读路径保留未知。`info` 在此基础上聚合 status 的运行状态与 doctor 的通道健康报告（`runtime` / `health` 字段），任一通道失败降级为字段错误，整体仍返回 ok。
 
 legacy 常用 `/api/v1/mcp`，copilot 常用 `/api/v1/copilot-mcp/mcp`；按实际接口发现分流。copilot 提供 xbot-bash/execute_cell，旧版块 JSON/按 block_id 运行快照等没有完全对应接口，缺能力返回 `MCP_CAPABILITY_UNAVAILABLE`。
 

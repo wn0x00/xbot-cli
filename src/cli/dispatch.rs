@@ -16,6 +16,7 @@ pub fn execute(group: Group) -> Res<CmdOut> {
     match group {
         Group::Maintain(command) => crate::maintenance::prepare(command)?.execute(),
         Group::Client(ClientSub::Info) => crate::studio::client::info(),
+        Group::Info => crate::studio::client::aggregate(),
         Group::Python(_) => Err(BackendError::new(
             "BAD_ARGS",
             "Python 依赖操作必须先准备参数",

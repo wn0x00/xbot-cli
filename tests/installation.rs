@@ -53,6 +53,27 @@ fn doctor_json_retains_each_channel_error_and_path_instead_of_generic_app_open_a
 }
 
 #[test]
+fn info_aggregates_client_runtime_and_health_without_failing_on_broken_channels() {
+    let path = r"X:\Custom Install\missing.exe";
+    let output = cli(path, &["info", "--json"]);
+    assert_eq!(output.status.code(), Some(0));
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["ok"], true);
+    let data = &value["data"];
+    assert_eq!(data["command"], "info");
+    assert!(data["cli"]["version"].is_string());
+    assert!(data.get("client").is_some());
+    assert_eq!(data["shell_cli"]["ok"], false);
+    assert_eq!(data["studio_mcp"]["ok"], false);
+    assert_eq!(data["runtime"]["ok"], false);
+    assert_eq!(data["health"]["ok"], false);
+    assert_eq!(
+        data["health"]["report"]["shell_cli"]["code"],
+        "SHELL_CLI_MISSING"
+    );
+}
+
+#[test]
 fn existing_but_invalid_binary_reports_spawn_failure_and_evidence() {
     let root = std::env::temp_dir().join(format!("xbot-invalid-backend-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();

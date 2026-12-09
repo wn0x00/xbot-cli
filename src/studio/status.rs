@@ -55,6 +55,19 @@ pub fn cmd_status() -> Res<CmdOut> {
 }
 
 pub fn cmd_doctor() -> Res<CmdOut> {
+    let (report, ok, hints) = doctor_report();
+    if !ok {
+        return Err(
+            BackendError::new("DOCTOR_FAILED", "一项或多项必需通道不可用")
+                .with_data(report)
+                .with_hint(hints.join("\n")),
+        );
+    }
+    Ok((report, vec![]))
+}
+
+/// 三项通道探测的原始报告；供 doctor 门禁与 info 聚合共用。
+pub(crate) fn doctor_report() -> (Value, bool, Vec<String>) {
     let mut report = json!({});
     let backend = crate::runtime::installation::shell();
     let mut hints = Vec::new();
@@ -110,14 +123,7 @@ pub fn cmd_doctor() -> Res<CmdOut> {
                 .all(|v| v.get("ok").and_then(Value::as_bool) == Some(true))
         })
         .unwrap_or(false);
-    if !ok {
-        return Err(
-            BackendError::new("DOCTOR_FAILED", "一项或多项必需通道不可用")
-                .with_data(report)
-                .with_hint(hints.join("\n")),
-        );
-    }
-    Ok((report, vec![]))
+    (report, ok, hints)
 }
 
 pub fn cmd_mcp(action: &str, args: &[String], timeout: u64, full: bool) -> Res<CmdOut> {

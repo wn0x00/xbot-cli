@@ -86,8 +86,22 @@ pub fn call(tool: &str, args: Value, timeout_secs: u64) -> Res<Value> {
 }
 
 fn open(url: &str, mode: Option<&str>, snapshot: bool, timeout: Duration) -> Res<Value> {
-    let mut provider = Provider::connect_for_open(mode, timeout)?;
-    let tab_id = provider.create(url)?;
+    let (mut provider, target) = Provider::connect_for_open(mode, timeout)?;
+    let tab_id = match provider.create(url) {
+        Ok(tab) => tab,
+        Err(error) if no_current_window(&error) => {
+            let target = target.or_else(|| target_for_pipe(&provider));
+            match target {
+                Some(target) if !explicit_pipe() => {
+                    let (restarted, tab) = reopen_after_browser_start(url, &target, timeout)?;
+                    provider = restarted;
+                    tab
+                }
+                _ => return Err(no_window_error(error, None, false)),
+            }
+        }
+        Err(error) => return Err(error),
+    };
     let context = provider.verified_context(tab_id, mode);
     let mut data = json!({
         "success": true,
@@ -100,6 +114,79 @@ fn open(url: &str, mode: Option<&str>, snapshot: bool, timeout: Duration) -> Res
     }
     provider.remember(tab_id, None, &mut data);
     Ok(data)
+}
+
+/// ShadowBot.Bridge 常驻持有管道,浏览器无窗口时 connect 成功但 chrome.create 报 "No current window"。
+fn no_current_window(error: &BackendError) -> bool {
+    error.code == "WEB_BRIDGE_FAILED" && error.message.contains("No current window")
+}
+
+fn explicit_pipe() -> bool {
+    std::env::var("XBOT_WEB_PIPE").is_ok_and(|pipe| !pipe.trim().is_empty())
+}
+
+/// 默认浏览器场景没有显式 target,按已连接管道反查确切的浏览器。
+fn target_for_pipe(provider: &Provider) -> Option<BrowserTarget> {
+    browser::target_for_pipe(&provider.pipe_info.path)
+}
+
+/// 无窗口时为目標浏览器打开新窗口并重连重试 create;窗口与插件就绪需要数秒,在期限内轮询。
+fn reopen_after_browser_start(
+    url: &str,
+    target: &BrowserTarget,
+    timeout: Duration,
+) -> Res<(Provider, i64)> {
+    target.open_window()?;
+    let launched = true;
+    let deadline = Instant::now() + Duration::from_secs(20).min(timeout);
+    loop {
+        let attempt = Provider::connect_target(Some(target.clone()), timeout)
+            .and_then(|mut provider| provider.create(url).map(|tab| (provider, tab)));
+        match attempt {
+            Ok(done) => return Ok(done),
+            Err(error) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                let transient = no_current_window(&error) || error.code == "WEB_BRIDGE_UNAVAILABLE";
+                if !transient || remaining.is_zero() {
+                    return Err(no_window_error(error, Some(target), launched));
+                }
+                thread::sleep(Duration::from_millis(500).min(remaining));
+            }
+        }
+    }
+}
+
+fn no_window_error(
+    error: BackendError,
+    target: Option<&BrowserTarget>,
+    launched: bool,
+) -> BackendError {
+    let hint = match target {
+        Some(target) => format!(
+            "目标浏览器 {} 无可用窗口{}；确认浏览器窗口保持可见且当前 profile 的影刀插件已启用",
+            target.id,
+            if launched {
+                "，已尝试打开新窗口"
+            } else {
+                "，浏览器进程已在运行"
+            }
+        ),
+        None => {
+            "目标浏览器无可用窗口或未运行；先打开浏览器并等待影刀插件连接，或显式指定 --browser"
+                .into()
+        }
+    };
+    let mut error = error;
+    if let Some(target) = target {
+        let mut data = error.data.take().unwrap_or_else(|| json!({}));
+        data["browser"] = json!(target.id);
+        data["browser_started"] = json!(launched);
+        data["applied"] = json!(false);
+        error.data = Some(data);
+    }
+    error.hint = Some(hint);
+    error.retryable = Some(true);
+    error
 }
 
 fn request_browser(args: &Value) -> Res<Option<String>> {
@@ -645,18 +732,26 @@ impl Provider {
         Self::connect_target(mode.map(browser::target).transpose()?, timeout)
     }
 
-    fn connect_for_open(mode: Option<&str>, timeout: Duration) -> Res<Self> {
+    fn connect_for_open(
+        mode: Option<&str>,
+        timeout: Duration,
+    ) -> Res<(Self, Option<BrowserTarget>)> {
         let target = mode.map(browser::target).transpose()?;
-        let explicit_pipe =
-            std::env::var("XBOT_WEB_PIPE").is_ok_and(|pipe| !pipe.trim().is_empty());
+        let explicit_pipe = explicit_pipe();
         match target {
-            Some(target) if target.id != "cef" && !explicit_pipe => connect_or_start(
-                &target,
-                Duration::from_secs(20).min(timeout),
-                || Self::connect_target(Some(target.clone()), timeout),
-                || target.start_if_needed(),
-            ),
-            target => Self::connect_target(target, timeout),
+            Some(target) if target.id != "cef" && !explicit_pipe => {
+                let launched_target = target.clone();
+                connect_or_start(
+                    &target,
+                    Duration::from_secs(20).min(timeout),
+                    || Self::connect_target(Some(target.clone()), timeout),
+                    || launched_target.start_if_needed(),
+                )
+                .map(|provider| (provider, Some(target)))
+            }
+            target => {
+                Self::connect_target(target.clone(), timeout).map(|provider| (provider, target))
+            }
         }
     }
 
@@ -1740,6 +1835,45 @@ mod tests {
         let error = pipe.send("test", json!({})).unwrap_err();
         assert_eq!(error.code, "WEB_BRIDGE_TIMEOUT");
         fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn no_current_window_detection_is_scoped_to_bridge_failures() {
+        assert!(no_current_window(&BackendError::new(
+            "WEB_BRIDGE_FAILED",
+            "打开网页失败，错误消息: No current window"
+        )));
+        assert!(!no_current_window(&BackendError::new(
+            "WEB_BRIDGE_FAILED",
+            "其他失败"
+        )));
+        assert!(!no_current_window(&BackendError::new(
+            "WEB_BRIDGE_UNAVAILABLE",
+            "No current window"
+        )));
+    }
+
+    #[test]
+    fn no_window_error_is_retryable_and_carries_browser_evidence() {
+        let target = BrowserTarget {
+            id: "chrome".into(),
+            pipe_prefix: CHROME_BRIDGE_PREFIX.into(),
+            exe_path: None,
+        };
+        let error = no_window_error(
+            BackendError::new(
+                "WEB_BRIDGE_FAILED",
+                "打开网页失败，错误消息: No current window",
+            ),
+            Some(&target),
+            true,
+        );
+        assert_eq!(error.retryable, Some(true));
+        assert!(error.hint.unwrap().contains("chrome"));
+        let data = error.data.unwrap();
+        assert_eq!(data["browser"], "chrome");
+        assert_eq!(data["browser_started"], true);
+        assert_eq!(data["applied"], false);
     }
 
     #[test]
