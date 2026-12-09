@@ -12,7 +12,7 @@
 **给 AI Agent 使用**（点击右上角复制，直接发给 Codex / Claude Code / Cursor 等任意 Agent）：
 
 ```text
-请全局安装 npm install -g '@guanzhu.me/xbot-cli' 并在当前项目运行 xbot-cli install --skills --json 导入内置 Skill，先用 xbot-cli status --json 检查环境，再按 help / schema / --dry-run / --json 规范帮我操作影刀 RPA（发布、回收等高风险操作须先经我确认）。
+请全局安装 npm install -g '@guanzhu.me/xbot-cli' 并在当前项目运行 xbot-cli install --skills --json 导入内置 Skill，先用 xbot-cli info --json 检查环境，再按 help / schema / --dry-run / --json 规范帮我操作影刀 RPA（发布、回收等高风险操作须先经我确认）。
 ```
 
 ## 核心特性
@@ -46,8 +46,7 @@ npx --yes --package '@guanzhu.me/xbot-cli' xbot-cli --help
 
 ```powershell
 # 1. 环境诊断、应用与流程
-xbot-cli client info --json
-xbot-cli status --json
+xbot-cli info --json
 xbot-cli app open <app-id> --json
 xbot-cli flow verify <flow-id> --expect-app <app-id> --json
 xbot-cli app sync --expect-app <app-id> --json

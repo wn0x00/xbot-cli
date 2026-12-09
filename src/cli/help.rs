@@ -99,7 +99,7 @@ pub fn is_group(root: &Command, path: &[String]) -> bool {
 fn examples(path: &[&str]) -> &'static [&'static str] {
     match path {
         [] => &[
-            "xbot-cli status",
+            "xbot-cli info",
             "xbot-cli app list",
             "xbot-cli app open <app-id>",
         ],

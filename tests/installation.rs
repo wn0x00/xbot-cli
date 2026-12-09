@@ -13,7 +13,7 @@ fn cli(backend: &str, args: &[&str]) -> std::process::Output {
 #[test]
 fn missing_explicit_backend_is_configuration_failure_with_full_path_and_fix() {
     let path = r"X:\不存在 Program Files\影刀\shadowbot.shell-cli.exe";
-    let output = cli(path, &["status", "--json"]);
+    let output = cli(path, &["state", "--json"]);
     assert_eq!(output.status.code(), Some(3));
     let value: Value = serde_json::from_slice(&output.stderr).unwrap();
     assert_eq!(value["error"]["type"], "configuration");
@@ -35,16 +35,21 @@ fn missing_explicit_backend_is_configuration_failure_with_full_path_and_fix() {
 }
 
 #[test]
-fn doctor_json_retains_each_channel_error_and_path_instead_of_generic_app_open_advice() {
+fn info_json_retains_each_channel_error_and_path_instead_of_generic_app_open_advice() {
     let path = r"X:\Custom Install\missing.exe";
-    let output = cli(path, &["doctor", "--json"]);
-    let value: Value = serde_json::from_slice(&output.stderr).unwrap();
-    assert_eq!(value["error"]["code"], "DOCTOR_FAILED");
-    assert_eq!(value["data"]["shell_cli"]["code"], "SHELL_CLI_MISSING");
-    assert_eq!(value["data"]["shell_cli"]["backend"]["path"], path);
-    assert_eq!(value["data"]["studio_mcp"]["code"], "MCP_OFFLINE");
-    let output = cli(path, &["doctor", "--format", "text"]);
-    let text = String::from_utf8(output.stderr).unwrap();
+    let output = cli(path, &["info", "--json"]);
+    assert_eq!(output.status.code(), Some(0));
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let health = &value["data"]["health"];
+    assert_eq!(health["ok"], false);
+    assert_eq!(health["report"]["shell_cli"]["code"], "SHELL_CLI_MISSING");
+    assert_eq!(
+        health["report"]["shell_cli"]["backend"]["path"],
+        Value::String(path.into())
+    );
+    assert_eq!(health["report"]["studio_mcp"]["code"], "MCP_OFFLINE");
+    let output = cli(path, &["info", "--format", "text"]);
+    let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains(path));
     assert!(text.contains("environment"));
     assert!(text.contains("XBOT_SHELL_CLI"));
@@ -79,7 +84,7 @@ fn existing_but_invalid_binary_reports_spawn_failure_and_evidence() {
     std::fs::create_dir_all(&root).unwrap();
     let path = root.join("invalid shadowbot.shell-cli.exe");
     std::fs::write(&path, b"not an executable").unwrap();
-    let output = cli(path.to_str().unwrap(), &["status", "--json"]);
+    let output = cli(path.to_str().unwrap(), &["state", "--json"]);
     let value: Value = serde_json::from_slice(&output.stderr).unwrap();
     assert_eq!(value["error"]["code"], "SPAWN_FAILED");
     assert_eq!(value["data"]["backend"]["exists"], true);

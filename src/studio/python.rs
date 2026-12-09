@@ -67,7 +67,7 @@ impl PreparedPackage {
         {
             return Err(BackendError::new("MCP_CAPABILITY_UNAVAILABLE", "当前客户端未提供应用 Python 依赖管理接口")
                 .with_data(json!({"command":command,"applied":false,"status":"not_started"}))
-                .with_hint("用 client info 和 tool studio list 核对当前接口；旧版需提供 python_pip，新版需提供 xbot-bash"));
+                .with_hint("用 info 和 tool studio list 核对当前接口；旧版需提供 python_pip，新版需提供 xbot-bash"));
         }
         let app_id = if self.operation == "list" {
             runtime::require_current_app_id()?

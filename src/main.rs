@@ -276,7 +276,7 @@ mod tests {
         let matches = Cli::command()
             .try_get_matches_from([
                 "xbot-cli",
-                "status",
+                "info",
                 "--expect-app",
                 "11111111-1111-1111-1111-111111111111",
             ])

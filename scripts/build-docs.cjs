@@ -602,7 +602,7 @@ xbot-cli oapi api schema job.start --json</code></pre>
 }
 
 function renderHomePage(pkg, pagesCount, oapiCount) {
-  const agentPrompt = "请全局安装 npm install -g '@guanzhu.me/xbot-cli' 并在当前项目运行 xbot-cli install --skills --json 导入内置 Skill，先用 xbot-cli status --json 检查环境，再按 help / schema / --dry-run / --json 规范帮我操作影刀 RPA（发布、回收等高风险操作须先经我确认）。";
+  const agentPrompt = "请全局安装 npm install -g '@guanzhu.me/xbot-cli' 并在当前项目运行 xbot-cli install --skills --json 导入内置 Skill，先用 xbot-cli info --json 检查环境，再按 help / schema / --dry-run / --json 规范帮我操作影刀 RPA（发布、回收等高风险操作须先经我确认）。";
 
   return `
 <section class="hero">
@@ -676,7 +676,7 @@ xbot-cli install --skills --json</code></pre>
       <tr><th>场景</th><th>推荐命令</th><th>说明</th></tr>
     </thead>
     <tbody>
-      <tr><td>环境与通道诊断</td><td><code>xbot-cli client info --json</code> / <code>doctor --json</code></td><td>查看运行中影刀版本、实际 MCP provider 与通道健康状态</td></tr>
+      <tr><td>环境与通道诊断</td><td><code>xbot-cli info --json</code></td><td>一条命令汇总运行中影刀版本、实际 MCP provider、运行状态与通道健康</td></tr>
       <tr><td>离线查命令契约</td><td><code>xbot-cli help &lt;path&gt;</code> / <code>schema &lt;path&gt;</code></td><td>离线返回参数定义、副作用级别与确认要求</td></tr>
       <tr><td>应用 Python 依赖</td><td><code>xbot-cli python package list --expect-app &lt;id&gt; --json</code></td><td>管理当前应用工作区依赖，支持精确版本与 <code>--dry-run</code></td></tr>
       <tr><td>同步并关闭设计器</td><td><code>xbot-cli app sync --expect-app &lt;id&gt; --json</code></td><td>同步云端并关闭 Studio，不发布应用</td></tr>
@@ -947,7 +947,7 @@ function buildDocs(outDir = DEFAULT_OUT) {
       sections = [{
         heading: '',
         id: '',
-        text: `${pkg.description} npm install @guanzhu.me/xbot-cli install --skills client info status doctor flow params web win32 oapi`,
+        text: `${pkg.description} npm install @guanzhu.me/xbot-cli install --skills info flow params web win32 oapi`,
       }];
     } else if (page.type === 'oapi') {
       const rendered = renderOapiPage(oapiEndpoints);
