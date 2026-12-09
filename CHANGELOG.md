@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.12.10](https://github.com/wn0x00/xbot-cli/compare/v0.12.9...v0.12.10) (2026-12-09)
+
+v0.12.10 — info 取代 status / doctor / client
+
+- 移除 `status`、`doctor`、`client` 命令入口（breaking）：`xbot-cli info` 成为客户端身份、运行状态与通道健康的唯一只读入口，位于原 `doctor` 所在的诊断分组位置；隐藏的 `state` / `diag` 兼容入口保留（#52）。
+- 原 status 负载与 doctor 三通道探测改由 info 聚合；`DOCTOR_FAILED` 门禁错误码移除，通道失败在 info 中降级为 `runtime` / `health` 字段错误；info 文本输出新增运行状态与通道健康行（含修复提示）（#52）。
+- 内嵌维护资产（locator-usage / locator-repair）改调 `info` 并读取 `runtime.state`；README、使用手册、文档站与内置 Skill 同步更新（#52）。
+
 ## [0.12.9](https://github.com/wn0x00/xbot-cli/compare/v0.12.8...v0.12.9) (2026-12-09)
 
 v0.12.9 — info 聚合总览与 web open 无窗口自动恢复
