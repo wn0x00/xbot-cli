@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.12.12](https://github.com/wn0x00/xbot-cli/compare/v0.12.11...v0.12.12) (2026-12-09)
+
+v0.12.12 — Web 可视区域截图
+
+- 新增 `xbot-cli web screenshot`：通过影刀协议 `browser.captureVisibleArea` 截取当前标签页可视区域，支持 PNG/JPEG 与质量参数；`--output` 必须是新文件不覆盖已有文件，截图前会激活目标标签页（preview effects 含 `activate-tab`），文本模式不打印 base64（#55）。
+- `flow` 分组简述改为"读取、编辑、检查与运行应用/指令的流程"（#58）。
+
 ## [0.12.11](https://github.com/wn0x00/xbot-cli/compare/v0.12.10...v0.12.11) (2026-12-09)
 
 v0.12.11 — activity 对齐 app、guide 命令移除与命令分组调整
