@@ -138,6 +138,12 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["web", "act" | "click" | "dblclick" | "fill" | "type" | "press" | "hover" | "select" | "check"
         | "uncheck"] => (&["interact"], "browser", true, "none"),
         ["web", "snapshot"] => (&["read", "write_file_when_output"], "browser", true, "none"),
+        ["web", "screenshot"] => (
+            &["read", "activate_tab", "write_file_when_output"],
+            "browser",
+            true,
+            "none",
+        ),
         ["web", ..] => (&["read"], "browser", false, "none"),
         ["win32", "activate"] => (&["modify_target_process"], "windows_uia", true, "none"),
         ["win32", "snapshot"] => (&["read", "write_snapshot"], "windows_uia", false, "none"),
@@ -520,6 +526,7 @@ fn dynamic_schema_hint(path: &[&str]) -> Option<&'static str> {
         | "uncheck" | "goto" | "reload" | "go-back" | "go-forward" | "close"] => {
             Some("xbot-cli tool browser schema web_action")
         }
+        ["web", "screenshot"] => Some("xbot-cli tool browser schema web_screenshot"),
         ["flow", "params", "set"] => Some("xbot-cli flow params types --json"),
         ["flow", "visual", "edit"] => Some("xbot-cli tool studio schema flow.edit_blocks"),
         ["flow", "visual", "fill"] => Some("xbot-cli tool studio schema flow.fill_blocks"),
@@ -567,6 +574,10 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
             "xbot-cli web snapshot",
             "xbot-cli web snapshot --output page.txt",
             "xbot-cli web snapshot --browser ziniaobrowser",
+        ],
+        ["web", "screenshot"] => &[
+            "xbot-cli web screenshot --output page.png",
+            "xbot-cli web screenshot --output page.jpg --image-format jpeg --quality 80",
         ],
         ["web", "click"] => &[
             "xbot-cli web click e5",
@@ -759,7 +770,7 @@ mod tests {
             command_metadata(&["future", "write"]).confirmation,
             "review_required"
         );
-        assert_eq!(paths.len(), 185, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
+        assert_eq!(paths.len(), 186, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
     }
 
     #[test]

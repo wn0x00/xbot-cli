@@ -203,10 +203,15 @@ xbot-cli web press Enter --browser edge
 # 5. 生成单元素 XPath（单个 ref）或相似元素集合 XPath（多个 ref）
 xbot-cli web xpath e7 --browser edge --json
 xbot-cli web xpath e7 e8 --browser edge --json
+
+# 6. 截取当前标签页可视区域截图（会先激活目标标签页；png 默认，jpeg 可设质量）
+xbot-cli web screenshot --browser edge --output page.png
+xbot-cli web screenshot --browser edge --output page.jpg --image-format jpeg --quality 80
 ```
 
 - 不需要返回新快照或影刀 Python 时，可分别附加 `--no-snapshot`、`--no-python`。
 - `ref` 仅对当前页面当前快照有效，iframe 内的 `ref` 带文档作用域前缀，不能去掉前缀或跨页复用。
+- `web screenshot` 走影刀协议 `browser.captureVisibleArea`（`chrome.tabs.captureVisibleTab`），只抓窗口可视区域且窗口必须可见；`--output` 必须是新文件名，不覆盖已有文件；省略 `--output` 时图像 base64 只在 `--json` 输出中返回。
 - 更多导航与交互命令（`goto`、`reload`、`go-back`、`go-forward`、`dblclick`、`hover`、`check`、`select`、`eval`、`close`）可用 `xbot-cli help web` 查看。
 
 ---

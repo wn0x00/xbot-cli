@@ -421,6 +421,7 @@ fn render_web(data: &Value, command: &str) -> String {
         "web.open" => "已打开网页",
         "web.active" => "已连接当前浏览器页",
         "web.snapshot" => "页面快照",
+        "web.screenshot" => "已截取页面截图",
         "web.click" => "已点击元素",
         "web.dblclick" => "已双击元素",
         "web.fill" => "已填写输入框",
@@ -497,6 +498,20 @@ fn render_web(data: &Value, command: &str) -> String {
         if let Some(xpath) = python["locator"]["shadowbot_xpath"].as_str() {
             lines.push("XPath（影刀语法，请使用影刀验证；不是普通浏览器 XPath）:".into());
             lines.push(xpath.to_owned());
+        }
+    }
+    if command == "web.screenshot" {
+        lines.push(format!("格式: {}", scalar(&data["format"])));
+        if let Some(bytes) = data["bytes"].as_u64() {
+            lines.push(format!("大小: {bytes} 字节"));
+        }
+        if let Some(path) = data.get("screenshot_file").and_then(Value::as_str) {
+            lines.push(format!("截图已保存: {path}"));
+        } else {
+            lines.push("图像数据未写入文件；使用 --output 保存，或 --json 获取 base64".into());
+        }
+        if let Some(note) = data["note"].as_str() {
+            lines.push(format!("注意: {note}"));
         }
     }
     if let Some(snapshot) = snapshot {
@@ -1055,6 +1070,39 @@ mod tests {
             assert!(!text.contains("find_by_xpath"));
             assert!(!text.contains("/xbotShadowRoot"));
         }
+    }
+
+    #[test]
+    fn web_screenshot_shows_metadata_and_never_prints_image_data() {
+        let base64 = "aVZyUE5HRDk=".repeat(100);
+        let value = json!({"ok":true,"data":{
+            "command":"web.screenshot","format":"png","bytes":906,
+            "image_base64":base64.clone(),
+            "browser_context":{"mode":"edge","product_name":"Microsoft Edge","browser_id":42},
+            "note":"截图会先激活目标标签页，仅抓取窗口可视区域（chrome.tabs.captureVisibleTab）",
+            "screenshot_file":"page.png"
+        }});
+        let text = render(&value, OutputMode::Text);
+        for expected in [
+            "已截取页面截图",
+            "格式: png",
+            "大小: 906 字节",
+            "截图已保存: page.png",
+            "激活目标标签页",
+        ] {
+            assert!(text.contains(expected), "missing {expected}: {text}");
+        }
+        assert!(!text.contains(&base64));
+        assert!(!text.contains("image_base64"));
+        let value = json!({"ok":true,"data":{
+            "command":"web.screenshot","format":"jpeg","bytes":42,
+            "image_base64":base64.clone()
+        }});
+        let text = render(&value, OutputMode::Text);
+        assert!(text.contains("--output"));
+        assert!(!text.contains("截图已保存"));
+        assert!(!text.contains(&base64));
+        assert!(render(&value, OutputMode::Json).contains(&base64));
     }
 
     #[test]
