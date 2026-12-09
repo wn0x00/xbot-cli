@@ -92,7 +92,7 @@ fn json_error(args: &[&str]) -> Value {
 #[test]
 fn bare_groups_print_bounded_text_help_even_when_piped() {
     for (args, child) in [
-        (vec![], "status"),
+        (vec![], "info"),
         (vec!["app"], "open"),
         (vec!["flow"], "verify"),
         (vec!["flow", "code"], "write"),

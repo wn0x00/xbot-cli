@@ -11,7 +11,7 @@ pub(crate) const MAX_TIMEOUT_SECS: u64 = 86_400;
     disable_help_subcommand = true,
     about = "影刀 RPA CLI：应用与指令集开发维护、流程运行和 Web/Windows 自动化",
     long_about = "面向 AI Agent 的影刀（ShadowBot）RPA 命令行工具。\n支持应用与指令集开发维护、流程运行、Web/Windows 自动化，提供 JSON 输出、help/schema 和离线指南。\n内置 xbot-cli、xbot-activity-dev、xbot-activity-fix 三份 Skill，分别负责 CLI 用法、指令开发和指令维护。",
-    after_help = "示例:\n  xbot-cli status\n  xbot-cli app open <app-id>\n  xbot-cli flow verify <flow-id>\n  xbot-cli schema flow verify\n  xbot-cli install --skills --json\n  xbot-cli guide cli-doc"
+    after_help = "示例:\n  xbot-cli info\n  xbot-cli app open <app-id>\n  xbot-cli flow verify <flow-id>\n  xbot-cli schema flow verify\n  xbot-cli install --skills --json\n  xbot-cli guide cli-doc"
 )]
 pub(crate) struct Cli {
     #[command(subcommand)]
@@ -37,11 +37,6 @@ pub(crate) struct Cli {
 pub(crate) enum Group {
     /// CLI 内置的元数据检查、定位维护及模板/应用模块导出
     Maintain(crate::maintenance::cli::Maintenance),
-    /// 查询正在运行的影刀客户端、版本及连接信息
-    #[command(subcommand)]
-    Client(ClientSub),
-    /// 汇总客户端、运行状态与通道健康信息(类似 docker info)
-    Info,
     /// 管理当前 Studio 应用的 Python 依赖
     #[command(subcommand)]
     Python(PythonSub),
@@ -96,10 +91,8 @@ pub(crate) enum Group {
         #[arg(long)]
         global: bool,
     },
-    /// 查看客户端与当前应用状态
-    Status,
-    /// 深度检查 shell-cli / MCP / View 通道
-    Doctor,
+    /// 汇总客户端、运行状态与通道健康信息(类似 docker info)
+    Info,
     /// 输出 CLI 版本
     Version,
     /// 升级 xbot-cli 到最新版本(由 npm 启动器执行)
@@ -139,12 +132,6 @@ pub(crate) enum Group {
     /// 兼容入口:仅客户端全局状态
     #[command(hide = true)]
     State,
-}
-
-#[derive(Subcommand)]
-pub(crate) enum ClientSub {
-    /// 只读查询客户端进程、文件版本、后端路径、状态及 MCP；不要求打开应用
-    Info,
 }
 
 #[derive(Subcommand)]

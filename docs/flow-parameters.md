@@ -15,7 +15,7 @@ CLI 会按实际 MCP 通道自动分流：**影刀 6.4（Copilot MCP）** 走客
 先确认当前应用 ID 和目标流程 ID：
 
 ```powershell
-xbot-cli status --json
+xbot-cli info --json
 xbot-cli flow list --expect-app <app-id> --json
 ```
 

@@ -15,7 +15,6 @@ pub fn execute(group: Group) -> Res<CmdOut> {
     use status as m;
     match group {
         Group::Maintain(command) => crate::maintenance::prepare(command)?.execute(),
-        Group::Client(ClientSub::Info) => crate::studio::client::info(),
         Group::Info => crate::studio::client::aggregate(),
         Group::Python(_) => Err(BackendError::new(
             "BAD_ARGS",
@@ -50,8 +49,6 @@ pub fn execute(group: Group) -> Res<CmdOut> {
             } => crate::studio::activity::open(&activity_id, timeout, force),
         },
         Group::Tool(channel) => tool_command(channel),
-        Group::Status => m::cmd_status(),
-        Group::Doctor => m::cmd_doctor(),
         Group::Diag => m::cmd_diag(),
         Group::State => m::cmd_state(),
         Group::Win32(sub) => crate::win32::execute(sub),

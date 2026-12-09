@@ -10,7 +10,7 @@ PowerShell 中 `@file` 必须作为字符串传递，例如 `'@params.json'`、`
 ## 应用、流程与源码
 
 ```powershell
-xbot-cli status --json
+xbot-cli info --json
 xbot-cli app list --json
 xbot-cli activity --json
 xbot-cli app open <app-id> --json
@@ -138,7 +138,7 @@ ref 绑定进程实例、窗口、祖先链和 RuntimeId；缺身份拒绝动作
 <a id="mcp"></a>
 ## MCP 兼容与能力发现
 
-`client info` 分开读取 cli.version、运行 client.version/processes、shell_cli.backend、studio_mcp provider/endpoint；后端目录可能被覆盖，不代表运行客户端版本。外层 ok 不代表各通道成功，检查 partial/detection_complete。多实例或不可读路径保留未知。`info` 在此基础上聚合 status 的运行状态与 doctor 的通道健康报告（`runtime` / `health` 字段），任一通道失败降级为字段错误，整体仍返回 ok。
+`info` 汇总读取 cli.version、运行 client.version/processes、shell_cli.backend、studio_mcp provider/endpoint、运行状态（runtime）与通道健康报告（health）；后端目录可能被覆盖，不代表运行客户端版本。任一通道失败降级为字段错误，整体仍返回 ok，检查 partial/detection_complete。多实例或不可读路径保留未知。
 
 legacy 常用 `/api/v1/mcp`，copilot 常用 `/api/v1/copilot-mcp/mcp`；按实际接口发现分流。copilot 提供 xbot-bash/execute_cell，旧版块 JSON/按 block_id 运行快照等没有完全对应接口，缺能力返回 `MCP_CAPABILITY_UNAVAILABLE`。
 

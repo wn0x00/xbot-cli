@@ -52,13 +52,13 @@
 5. 最小写入并复核实际 diff。中途失败回读各层已写/未写项，不能用旧目录全量回滚覆盖同期修改。
 6. 正常 open，独立核对正确工程及 `studio.opened=true`，进行当前版本实际有效的保存。无脏保存未必重建注册；涉及注册时核对真实生成结果，必要时使用已验证的生成路径，不临时改描述制造“保存成功”。
 7. 回读配置、保护文件与实际 UI，按任务观察标题、提示、动作摘要、公开状态或分组；保存后另留稳定快照。
-8. 再 sync → status 确认 false → 正常 open → 真实保存 → 回读比较稳定快照。核对原编码不变，名称、开关及分组没有未授权变化，新增参数与文案完整保留。漂移时保留差异并排查生成路径，不能每次保存后补文件或改页签掩盖。
+8. 再 sync → info 确认 false → 正常 open → 真实保存 → 回读比较稳定快照。核对原编码不变，名称、开关及分组没有未授权变化，新增参数与文案完整保留。漂移时保留差异并排查生成路径，不能每次保存后补文件或改页签掩盖。
 
 ```powershell
 xbot-cli app save --expect-app <app-id> --json
 xbot-cli app sync --expect-app <app-id> --json
-xbot-cli status --json
-# 仅在 studio.opened=false 后备份、结构化修改和静态核对。
+xbot-cli info --json
+# 仅在 runtime.state.studio.opened=false 后备份、结构化修改和静态核对。
 xbot-cli app open <app-id> --json
 xbot-cli app save --expect-app <app-id> --json
 ```

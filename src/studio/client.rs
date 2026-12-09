@@ -40,7 +40,7 @@ pub fn info() -> Res<CmdOut> {
     let partial = client["detection_complete"] != true || shell["ok"] != true || mcp["ok"] != true;
     Ok((
         json!({
-            "command":"client.info",
+            "command":"info",
             "cli":{"version":env!("CARGO_PKG_VERSION"),"executable":std::env::current_exe().ok()},
             "client":client,"shell_cli":shell,"studio_mcp":mcp,
             "mcp_mode":std::env::var("XBOT_MCP_MODE").unwrap_or_else(|_| "auto".into()),
@@ -50,12 +50,11 @@ pub fn info() -> Res<CmdOut> {
     ))
 }
 
-/// 聚合 client info / status / doctor 的只读总览（类似 docker info），任何通道失败都降级为字段错误而不是整体失败。
+/// 聚合客户端身份、运行状态与通道健康的只读总览（类似 docker info），任何通道失败都降级为字段错误而不是整体失败。
 pub fn aggregate() -> Res<CmdOut> {
     let (mut base, _) = info()?;
-    base["command"] = json!("info");
-    base["runtime"] = match crate::studio::status::cmd_status() {
-        Ok((state, _)) => json!({"ok":true,"state":state}),
+    base["runtime"] = match crate::studio::status::status_state() {
+        Ok(state) => json!({"ok":true,"state":state}),
         Err(error) => json!({"ok":false,"error":error_value(error)}),
     };
     let (report, ok, hints) = crate::studio::status::doctor_report();

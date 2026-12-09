@@ -75,7 +75,7 @@ fn render_success(data: Option<&Value>) -> String {
     let Some(data) = data else {
         return "完成".into();
     };
-    if data["command"] == "client.info" {
+    if data["command"] == "info" {
         return render_client(data);
     }
     if data["command"] == "win32.list" {
@@ -272,6 +272,50 @@ fn render_client(data: &Value) -> String {
             known(&data["mcp_mode"]),
             known(&connection["endpoint"])
         ));
+    }
+    if let Some(runtime) = data.get("runtime") {
+        if runtime["ok"] == true {
+            let state = &runtime["state"];
+            lines.push(format!(
+                "运行状态: 模式={} / 模块={} / Studio打开={} / 当前应用={}",
+                known(&state["console"]["mode"]),
+                known(&state["console"]["module"]),
+                scalar(&state["studio"]["opened"]),
+                known(&state["app"]["name"]),
+            ));
+        } else {
+            lines.push(format!(
+                "运行状态: [{}] {}",
+                known(&runtime["error"]["code"]),
+                known(&runtime["error"]["message"])
+            ));
+        }
+    }
+    if let Some(health) = data.get("health") {
+        let report = &health["report"];
+        let channels = ["shell_cli", "studio_mcp", "url_protocol_view_only"]
+            .iter()
+            .map(|channel| {
+                format!(
+                    "{channel}: {}",
+                    if report[channel]["ok"] == true {
+                        "正常"
+                    } else {
+                        "失败"
+                    }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("；");
+        lines.push(format!("通道健康: {channels}"));
+        if let Some(hints) = health["hints"].as_array() {
+            lines.extend(
+                hints
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(|hint| format!("提示: {hint}")),
+            );
+        }
     }
     if data["partial"] == true {
         lines.push("部分信息不可用；已保留其余查询结果，详见 --json。".into());
@@ -619,33 +663,9 @@ fn render_error(envelope: &Value) -> String {
         if let Some(usage) = data.get("usage").and_then(Value::as_str) {
             lines.push(format!("\n{usage}"));
         }
-        if code == "DOCTOR_FAILED" {
-            for channel in ["shell_cli", "studio_mcp"] {
-                let result = &data[channel];
-                lines.push(format!(
-                    "{channel}: {}",
-                    if result["ok"] == true {
-                        "正常"
-                    } else {
-                        "失败"
-                    }
-                ));
-                for (label, value) in [
-                    ("实际后端", &result["backend"]["path"]),
-                    ("发现来源", &result["backend"]["source"]),
-                    ("服务地址", &result["endpoint"]),
-                    ("原因", &result["error"]),
-                ] {
-                    if let Some(text) = value.as_str() {
-                        lines.push(format!("  {label}: {text}"));
-                    }
-                }
-            }
-        } else {
-            let mut recovery = Vec::new();
-            collect_recovery(data, "", &mut recovery);
-            lines.extend(recovery);
-        }
+        let mut recovery = Vec::new();
+        collect_recovery(data, "", &mut recovery);
+        lines.extend(recovery);
     }
     if let Some(hint) = error["hint"].as_str().filter(|hint| !hint.is_empty()) {
         lines.push(format!("提示: {hint}"));
@@ -730,24 +750,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn doctor_failure_prints_resolved_backend_and_specific_fix_in_text() {
-        let text = render(
-            &json!({
-                "ok":false,
-                "error":{"code":"DOCTOR_FAILED","message":"unavailable","hint":"修正 XBOT_SHELL_CLI 或移除覆盖"},
-                "data":{"shell_cli":{"ok":false,"backend":{"path":r"D:\Custom Dir\shell.exe","source":"environment"},"error":"not found"},
-                "studio_mcp":{"ok":true}}
-            }),
-            OutputMode::Text,
-        );
-        assert!(text.contains(r"D:\Custom Dir\shell.exe"));
-        assert!(text.contains("environment"));
-        assert!(text.contains("not found"));
-        assert!(text.contains("XBOT_SHELL_CLI"));
-        assert!(!text.contains("app open"));
-    }
-
-    #[test]
     fn automatic_mode_only_uses_terminal_for_default() {
         assert_eq!(resolve_mode("auto", false, true), OutputMode::Text);
         assert_eq!(resolve_mode("auto", false, false), OutputMode::Json);
@@ -771,7 +773,7 @@ mod tests {
 
     #[test]
     fn guide_and_source_preserve_raw_text() {
-        let markdown = "# Guide\n\nUse `xbot-cli status`.\n";
+        let markdown = "# Guide\n\nUse `xbot-cli info`.\n";
         let source = "def main():\n    print('你好')\n";
         assert_eq!(
             render(

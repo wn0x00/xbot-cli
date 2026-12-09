@@ -178,7 +178,7 @@ function run(argv, invoke = callCli) {
   if (operation === "capture") {
     const executable = flags.cli;
     if (!executable) fail("CLI_EXECUTABLE_REQUIRED", "The CLI must inject its own executable path");
-    const status = invoke(executable, ["status", "--json"]);
+    const status = invoke(executable, ["info", "--json"]).runtime?.state || {};
     const appId = status.app?.app_id;
     if (!appId || !status.studio?.opened || status.console?.has_running_task) fail("CONTEXT_NOT_IDLE", "Need an open idle Studio app");
     if (flags["expect-app"] && flags["expect-app"] !== appId) fail("APP_CONTEXT_CHANGED", "Application changed");

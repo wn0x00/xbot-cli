@@ -463,28 +463,36 @@ fn discovery_404_negotiates_copilot_and_reports_actual_tools() {
 }
 
 #[test]
-fn client_info_reports_discovered_copilot_without_opening_or_calling_a_workspace() {
-    let server = Server::modern(|_| panic!("client info must not execute tools"));
-    let output = invoke(&server, &["client", "info"], None);
+fn info_reports_discovered_copilot_and_degrades_channel_failures() {
+    let server = Server::modern(
+        |_| json!({"__rpc_error":{"code":-32000,"message":"No Studio workspace is opened"}}),
+    );
+    let output = invoke(&server, &["info"], None);
     assert!(output.status.success(), "{}", payload(&output));
     let data = &payload(&output)["data"];
-    assert_eq!(data["command"], "client.info");
+    assert_eq!(data["command"], "info");
     assert_eq!(data["cli"]["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(data["shell_cli"]["ok"], false);
     assert_eq!(data["shell_cli"]["backend"]["source"], "environment");
     assert_eq!(data["studio_mcp"]["connection"]["provider"], "copilot");
     assert_eq!(data["studio_mcp"]["ok"], true);
     assert_eq!(data["partial"], true);
-    assert_eq!(server.log().len(), 4);
+    assert_eq!(data["runtime"]["ok"], false);
+    assert_eq!(data["health"]["report"]["shell_cli"]["ok"], false);
+    assert_eq!(data["health"]["report"]["studio_mcp"]["ok"], true);
 }
 
 #[test]
-fn client_info_legacy_mode_verifies_reachability_and_keeps_channel_failure_separate() {
-    let server = Server::new(|r| {
-        assert_eq!(r.body["method"], "tools/list");
-        (503, json!({"error":"offline"}), "")
+fn info_legacy_mode_verifies_reachability_and_keeps_channel_failure_separate() {
+    let server = Server::new(|r| match r.body["method"].as_str().unwrap() {
+        "tools/list" => (503, json!({"error":"offline"}), ""),
+        _ => (
+            200,
+            json!({"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"offline"}}),
+            "",
+        ),
     });
-    let output = invoke_mode(&server, &["client", "info"], None, Some("legacy"));
+    let output = invoke_mode(&server, &["info"], None, Some("legacy"));
     assert!(output.status.success(), "{}", payload(&output));
     let data = &payload(&output)["data"];
     assert_eq!(data["studio_mcp"]["ok"], false);
@@ -492,22 +500,26 @@ fn client_info_legacy_mode_verifies_reachability_and_keeps_channel_failure_separ
     assert_eq!(data["mcp_mode"], "legacy");
     assert!(data["client"]["processes"].is_array());
     assert!(data["studio_mcp"].get("connection").is_none());
-    assert_eq!(server.log().len(), 1);
+    assert!(!server.log().is_empty());
 
-    let online = Server::new(|r| {
-        assert_eq!(r.body["method"], "tools/list");
-        (
+    let online = Server::new(|r| match r.body["method"].as_str().unwrap() {
+        "tools/list" => (
             200,
             json!({"jsonrpc":"2.0","id":1,"result":{"tools":[]}}),
             "",
-        )
+        ),
+        _ => (
+            200,
+            json!({"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"No Studio workspace is opened"}}),
+            "",
+        ),
     });
-    let output = invoke_mode(&online, &["client", "info"], None, Some("legacy"));
+    let output = invoke_mode(&online, &["info"], None, Some("legacy"));
     assert_eq!(
         payload(&output)["data"]["studio_mcp"]["connection"]["provider"],
         "legacy"
     );
-    assert_eq!(online.log().len(), 1);
+    assert!(!online.log().is_empty());
 }
 
 #[test]

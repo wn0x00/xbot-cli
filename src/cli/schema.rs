@@ -86,8 +86,7 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["app", "create"] => (&["write", "change_studio_context"], "console", true, "none"),
         ["app", "view"] => (&["open_view"], "console", true, "none"),
         ["app", "publish" | "recycle"] => (&["write"], "console", true, "always"),
-        ["app", ..] | ["status" | "doctor" | "state"] => (&["read"], "console", false, "none"),
-        ["client", ..] => (&["read"], "local_and_service", false, "none"),
+        ["app", ..] | ["state"] => (&["read"], "console", false, "none"),
         ["info"] => (&["read"], "local_and_service", false, "none"),
         ["python", "package", "install" | "uninstall"] => (
             &["modify_python_environment", "write_app_dependencies"],
@@ -210,7 +209,7 @@ pub fn cmd_schema(root: &Command, path: &[String]) -> Res<CmdOut> {
             "copilot":["write","save_studio_app"]
         });
     }
-    if actual == ["client", "info"] {
+    if actual == ["info"] {
         data["result_notes"] = json!([
             "cli.version is xbot-cli itself; client.version is the observed running ShadowBot client",
             "running process executable product version is preferred; installation directory fallback is labeled",
@@ -537,7 +536,6 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
             "xbot-cli python package install openpyxl --expect-app <app-id> --json",
         ],
         ["python", "package", "uninstall"] => &["xbot-cli python package uninstall openpyxl --expect-app <app-id> --json"],
-        ["client", "info"] => &["xbot-cli client info", "xbot-cli client info --json"],
         ["info"] => &["xbot-cli info", "xbot-cli info --json"],
         ["app", "sync"] => &[
             "xbot-cli app sync --expect-app <app-id> --dry-run --json",
@@ -753,7 +751,7 @@ mod tests {
             command_metadata(&["future", "write"]).confirmation,
             "review_required"
         );
-        assert_eq!(paths.len(), 181, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
+        assert_eq!(paths.len(), 178, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
     }
 
     #[test]

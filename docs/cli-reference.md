@@ -22,10 +22,7 @@ xbot-cli update --check
 操作影刀客户端前，先确认客户端状态与实际 MCP 通道：
 
 ```powershell
-xbot-cli info --json           # 一条命令汇总客户端、运行状态与通道健康（类似 docker info，通道异常不整体失败）
-xbot-cli client info --json    # 查看运行中的影刀版本、安装目录与实际 MCP 协议（6.3 / 6.4）
-xbot-cli status --json         # 查看当前客户端状态与已打开应用
-xbot-cli doctor --json         # 排查后端通道异常并获取修复建议（通道失败时退出码非零）
+xbot-cli info --json    # 一条命令汇总客户端版本、安装目录、MCP 协议（6.3 / 6.4）、运行状态与通道健康（类似 docker info；通道异常降级为字段错误，不整体失败）
 ```
 
 > [!TIP]
@@ -93,7 +90,7 @@ Get-Content hello.py -Raw | xbot-cli flow code write hello --file - --expect-app
 | `3` | 认证、权限或配置错误 | 检查客户端登录、`oapi auth status` 或管理员权限 |
 | `4` | 网络、服务离线或超时 | 先检查已有任务/运行状态（如 `flow wait`），不要盲目重放写操作 |
 | `5` | 冲突或资源占用 | 检查目标应用是否切换、已有运行或并发锁 |
-| `6` | 内部或协议错误 | 运行 `xbot-cli doctor --json` 诊断后端通道 |
+| `6` | 内部或协议错误 | 运行 `xbot-cli info --json` 诊断后端通道 |
 | `10` | 需要显式确认 | 核对目标与影响范围后追加 `--yes` |
 
 ---

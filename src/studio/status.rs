@@ -1,4 +1,4 @@
-//! 杂项命令:diag / state / doctor / mcp 能力与调用。
+//! 杂项命令:diag / state 与 info 聚合所需的 status/doctor 通道探测、mcp 能力与调用。
 
 use serde_json::{json, Value};
 
@@ -25,7 +25,8 @@ pub fn cmd_state() -> Res<CmdOut> {
     Ok((runtime::shell_cli(&["system", "state"], 15)?, vec![]))
 }
 
-pub fn cmd_status() -> Res<CmdOut> {
+/// status 的原始状态负载；供 info 聚合使用。
+pub(crate) fn status_state() -> Res<Value> {
     let state = runtime::shell_cli(&["system", "state"], 15)?;
     let opened = state.get("hasStudioOpened").and_then(Value::as_bool) == Some(true);
     let mut data = json!({
@@ -51,22 +52,10 @@ pub fn cmd_status() -> Res<CmdOut> {
             }
         }
     }
-    Ok((data, vec![]))
+    Ok(data)
 }
 
-pub fn cmd_doctor() -> Res<CmdOut> {
-    let (report, ok, hints) = doctor_report();
-    if !ok {
-        return Err(
-            BackendError::new("DOCTOR_FAILED", "一项或多项必需通道不可用")
-                .with_data(report)
-                .with_hint(hints.join("\n")),
-        );
-    }
-    Ok((report, vec![]))
-}
-
-/// 三项通道探测的原始报告；供 doctor 门禁与 info 聚合共用。
+/// 三项通道探测的原始报告；供 info 聚合使用。
 pub(crate) fn doctor_report() -> (Value, bool, Vec<String>) {
     let mut report = json!({});
     let backend = crate::runtime::installation::shell();

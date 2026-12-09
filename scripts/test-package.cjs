@@ -76,7 +76,7 @@ try {
     const windowListSchema = JSON.parse(invokeShim(['schema', 'win32', 'list']).stdout).data;
     assert.deepEqual(windowListSchema.effects, ['read']);
     assert.equal(windowListSchema.requires_studio, false);
-    const clientSchema = JSON.parse(invokeShim(['schema', 'client', 'info']).stdout).data;
+    const clientSchema = JSON.parse(invokeShim(['schema', 'info']).stdout).data;
     assert.deepEqual(clientSchema.effects, ['read']);
     assert.equal(clientSchema.requires_studio, false);
     assert.equal(clientSchema.supports_dry_run, false);
