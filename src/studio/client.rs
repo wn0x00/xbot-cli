@@ -50,6 +50,19 @@ pub fn info() -> Res<CmdOut> {
     ))
 }
 
+/// 聚合 client info / status / doctor 的只读总览（类似 docker info），任何通道失败都降级为字段错误而不是整体失败。
+pub fn aggregate() -> Res<CmdOut> {
+    let (mut base, _) = info()?;
+    base["command"] = json!("info");
+    base["runtime"] = match crate::studio::status::cmd_status() {
+        Ok((state, _)) => json!({"ok":true,"state":state}),
+        Err(error) => json!({"ok":false,"error":error_value(error)}),
+    };
+    let (report, ok, hints) = crate::studio::status::doctor_report();
+    base["health"] = json!({"ok":ok,"hints":hints,"report":report});
+    Ok((base, vec![]))
+}
+
 fn error_value(error: BackendError) -> Value {
     json!({"code":error.code,"message":error.message,"hint":error.hint,"details":error.data})
 }

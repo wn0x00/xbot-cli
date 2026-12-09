@@ -22,9 +22,10 @@ xbot-cli update --check
 操作影刀客户端前，先确认客户端状态与实际 MCP 通道：
 
 ```powershell
+xbot-cli info --json           # 一条命令汇总客户端、运行状态与通道健康（类似 docker info，通道异常不整体失败）
 xbot-cli client info --json    # 查看运行中的影刀版本、安装目录与实际 MCP 协议（6.3 / 6.4）
 xbot-cli status --json         # 查看当前客户端状态与已打开应用
-xbot-cli doctor --json         # 排查后端通道异常并获取修复建议
+xbot-cli doctor --json         # 排查后端通道异常并获取修复建议（通道失败时退出码非零）
 ```
 
 > [!TIP]

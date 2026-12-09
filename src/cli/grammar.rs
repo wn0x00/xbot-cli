@@ -40,6 +40,8 @@ pub(crate) enum Group {
     /// 查询正在运行的影刀客户端、版本及连接信息
     #[command(subcommand)]
     Client(ClientSub),
+    /// 汇总客户端、运行状态与通道健康信息(类似 docker info)
+    Info,
     /// 管理当前 Studio 应用的 Python 依赖
     #[command(subcommand)]
     Python(PythonSub),

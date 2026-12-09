@@ -12,6 +12,9 @@ const CHROME_PIPE: &str = "9F5EDA99-AA91-4278-A19C-3F0227CD119B";
 const EDGE_PIPE: &str = "678D1584-66CD-4D54-BFE1-B8D4200147B4";
 const BRO360_PIPE: &str = "4EC5A230-F34A-4A85-8EAF-C01403F17483";
 const CEF_PIPE: &str = "b99c93f4-6881-4d74-af43-2f3463fe1cc5";
+/// 影刀浏览器（cef）不写入注册表或自定义浏览器配置，使用固定安装路径。
+const CEF_BROWSER_EXECUTABLE: &str =
+    r"C:\Program Files\ShadowBot\ShadowBot Browser\Application\ShadowBotBrowser.exe";
 
 const EXTENSION_IDS: &[&str] = &[
     "hofgfmmdolnmimplihglefekekfcfijf", // ShadowBot V3
@@ -67,6 +70,31 @@ impl BrowserTarget {
             .with_retryable(false)
         })?;
         Ok(true)
+    }
+
+    /// 无论进程是否已运行都打开一个新窗口；用于恢复无窗口（No current window）会话。
+    pub fn open_window(&self) -> Res<()> {
+        let executable = self
+            .exe_path
+            .as_deref()
+            .filter(|path| path.is_absolute() && path.is_file())
+            .ok_or_else(|| {
+                BackendError::new(
+                    "WEB_BROWSER_EXECUTABLE_MISSING",
+                    format!("无法启动 {}：未发现有效的浏览器程序路径", self.id),
+                )
+                .with_data(json!({"browser":self.id,"exePath":self.exe_path,"applied":false}))
+                .with_hint("检查浏览器安装和 web browser list --all；不会启动其他浏览器")
+            })?;
+        launch_detached(executable, "about:blank").map_err(|error| {
+            BackendError::new(
+                "WEB_BROWSER_START_FAILED",
+                format!("启动指定浏览器 {} 失败: {error}", self.id),
+            )
+            .with_data(json!({"browser":self.id,"exePath":executable,"applied":false}))
+            .with_hint("检查浏览器程序路径和运行权限；不会启动其他浏览器")
+            .with_retryable(false)
+        })
     }
 }
 
@@ -726,13 +754,30 @@ pub fn select_argument(arguments: &mut Value, browser: Option<&str>) -> Res<()> 
     Ok(())
 }
 
+fn cef_browser_executable() -> Option<PathBuf> {
+    let path = PathBuf::from(CEF_BROWSER_EXECUTABLE);
+    path.is_file().then_some(path)
+}
+
+/// 按已连接管道反查浏览器 target；影刀浏览器（cef）不入 inventory，按固定管道前缀识别。
+pub fn target_for_pipe(path: &str) -> Option<BrowserTarget> {
+    if matches_pipe(path, CEF_PIPE) {
+        return target("cef").ok();
+    }
+    let id = inventory().ok()?.iter().find_map(|b| {
+        let prefix = b.pipe_name.as_deref().filter(|p| !p.trim().is_empty())?;
+        matches_pipe(path, prefix).then(|| b.id.clone())
+    })?;
+    target(&id).ok()
+}
+
 pub fn target(id: &str) -> Res<BrowserTarget> {
     let id = normalize_id(id)?;
     if id == "cef" {
         return Ok(BrowserTarget {
             id,
             pipe_prefix: CEF_PIPE.into(),
-            exe_path: None,
+            exe_path: cef_browser_executable(),
         });
     }
     target_from(&id, inventory()?)
