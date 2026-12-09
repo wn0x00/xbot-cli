@@ -22,7 +22,7 @@ xbot-cli schema flow source read
 | 源码、参数、运行、日志与依赖 | flow、task、python package |
 | 浏览器/原生控件与底层工具 | web、win32、tool studio/browser；按各自前提发现能力，不一律要求打开设计器 |
 | 元数据和定位维护 | maintain metadata/web/windows；模板及应用模块用 maintain resources/export，依赖和详细接口查 guide maintain-runtime |
-| SDK 与企业 API | wiki 是旧版资料，Copilot 查实际 API；oapi 仅用户明确选择时用 |
+| SDK 与企业 API | Copilot 查实际 API；oapi 仅用户明确选择时用 |
 
 命令批次、输入文件、MCP 差异、VisualFlow、运行任务及 Web/Windows 示例集中在 [操作参考](references/operations.md)，只读所需章节。缺命令时说明能力差异，不编造 flag；没有通用 `xbot-cli repair`。
 

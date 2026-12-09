@@ -1,8 +1,7 @@
-//! code / browser / wiki 命令组。
+//! code / browser 命令组。
 //!
 //! code    — codeflow.read/write/edit(部分替换),CodeFlow 的代码面
 //! browser — Chrome Bridge 的 CLI 兼容封装,浏览器自动化
-//! wiki    — 影刀官方知识库(与内置 opencode 的 skill 同源),块原型/SDK/规范都在这
 
 use serde_json::{json, Value};
 
@@ -148,31 +147,5 @@ pub fn browser_schema(tool: &str) -> Res<CmdOut> {
     Ok((
         found,
         vec!["xbot-cli browser call <tool> '<json>'   # 按 schema 调用".into()],
-    ))
-}
-
-// ---------- wiki(官方知识库) ----------
-
-pub fn wiki_list() -> Res<CmdOut> {
-    Ok((
-        runtime::mcp("wiki.list", json!({}), 30)?,
-        vec![
-            "xbot-cli wiki read <doc_id>...   # 读具体文档".into(),
-            "xbot-cli wiki search <关键词>     # 模糊搜索".into(),
-        ],
-    ))
-}
-
-pub fn wiki_search(query: &str) -> Res<CmdOut> {
-    Ok((
-        runtime::mcp("wiki.search", json!({"query": query}), 30)?,
-        vec![],
-    ))
-}
-
-pub fn wiki_read(doc_ids: &[String]) -> Res<CmdOut> {
-    Ok((
-        runtime::mcp("wiki.read", json!({"doc_ids": doc_ids}), 30)?,
-        vec![],
     ))
 }
