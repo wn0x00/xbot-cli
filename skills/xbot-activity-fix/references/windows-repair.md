@@ -12,7 +12,7 @@
 | 应用内复用同一 UIA 实现 | maintain export uia-module，按开发契约接入原入口并验收 |
 | 身份未知、集合、模糊改名或任意软件动作规划 | 继续常规诊断，不放宽原身份，不交给 Web 引擎 |
 
-CLI snapshot、sky.window2 和 uiautomation 资产格式不同，不能互换。详细 schema、资产/请求格式和模块 API 查 `xbot-cli guide maintain-runtime`、`guide uia-contracts`；模板用 `maintain export uia-request` 取得，虚构样本不能冒充采集结果。
+CLI snapshot、sky.window2 和 uiautomation 资产格式不同，不能互换。详细 schema、资产/请求格式和模块 API 见 [maintain-runtime](https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md) 与 [uia-contracts](https://github.com/wn0x00/xbot-cli/blob/main/docs/uia-maintenance.md) 文档；模板用 `maintain export uia-request` 取得，虚构样本不能冒充采集结果。
 
 ## 资产与维护流程
 

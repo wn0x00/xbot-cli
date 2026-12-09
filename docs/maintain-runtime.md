@@ -31,16 +31,17 @@ xbot-cli maintain export metadata-policy --out '<工程外policy.json>' --json
 xbot-cli maintain metadata check --app-dir '<应用目录>' --policy '<policy.json>' --baseline '<baseline.json>' --out '<check.json>' --json
 xbot-cli maintain resources --json
 xbot-cli maintain export usage-analysis --out '<analysis.json>' --json
-xbot-cli guide flow-mapping
 ```
+
+完整 VisualFlow 对照见 [xbot-visual-to-xbot.md](xbot-visual-to-xbot.md)。
 
 ## 解释器与能力边界
 
 `--python <解释器>` 指定 Python，默认 XBOT_UIA_PYTHON 或 python；`--node <解释器>` 默认 XBOT_NODE 或 node。元数据检查使用 Python 3.9+ 标准库，用途 AST 需要 Python 3.8+。Web 工具使用 Node；单元素引擎还需支持 `node:module.stripTypeScriptTypes`，显式提供固定来源的 ROBULA+ src/index.ts，不自动下载或切换上游。
 
-ROBULA+ 固定修订为 `cyluxx/robula-plus` 的 `5f33589dadba0f71075294611aa79801da123e40`，SHA-256 为 `a674d99763c8045456add711d549f53bfe6103f025b338b30e1cec398b2b29d4`。Web 修复只适配 data-contract-v1 强身份属性，不适配任意网页；详细合同、API 和示例查 `guide locator-contracts`。
+ROBULA+ 固定修订为 `cyluxx/robula-plus` 的 `5f33589dadba0f71075294611aa79801da123e40`，SHA-256 为 `a674d99763c8045456add711d549f53bfe6103f025b338b30e1cec398b2b29d4`。Web 修复只适配 data-contract-v1 强身份属性，不适配任意网页；详细合同、API 和示例见 [locator-maintenance.md](locator-maintenance.md)。
 
-实时 UIA 需 Windows，以及实际执行解释器中的 `uiautomation==2.0.29`，不自动安装。原生 CLI snapshot、sky.window2 规范化快照和 uiautomation 资产各有协议，不可互换。request 中交互、激活窗口或修复资产需要任务授权与 `--yes`；普通 query、inspect_chat、reconcile 默认只读。发送仍保留原有精确身份、草稿检查、稳定台账和 issued/receipt 防重协议，请求字段不能代替用户授权。详细格式查 `guide uia-contracts`。
+实时 UIA 需 Windows，以及实际执行解释器中的 `uiautomation==2.0.29`，不自动安装。原生 CLI snapshot、sky.window2 规范化快照和 uiautomation 资产各有协议，不可互换。request 中交互、激活窗口或修复资产需要任务授权与 `--yes`；普通 query、inspect_chat、reconcile 默认只读。发送仍保留原有精确身份、草稿检查、稳定台账和 issued/receipt 防重协议，请求字段不能代替用户授权。详细格式见 [uia-maintenance.md](uia-maintenance.md)。
 
 `--timeout`（默认 180 秒）限制整个 worker，超时请求终止进程树，返回 TIMEOUT、outcome=unknown，不自动重试。已发出的业务动作仍可能生效，先按原 run/operation/ledger 对账。
 
@@ -65,6 +66,6 @@ Web 输出保留绑定哈希、历史身份和原文证据；WAIT/REVIEW_REQUIRE
 | collection-module | 普通 DOM 集合验证实现，依赖应用 xbot SDK 和真实 browser 对象 |
 | uia-module | 应用内 UIA 实现，公开 execute(request)，依赖应用环境的 uiautomation |
 
-集合模块公开 attribute_locator、resolve_collection、revalidate_collection、validate_business_action、public_result、screen_collection_candidates；内部结果含句柄，跨 Flow Out 用 public_result 去除。它不能在宿主 Python 上凭 JSON 代替真实 browser，也不支持 frame/Shadow 集合。导出不会创建页面；示例 main 会新建 Edge 页面，维护已有调用应按真实对象来源接入公开函数。详细参数见 `guide locator-contracts`。
+集合模块公开 attribute_locator、resolve_collection、revalidate_collection、validate_business_action、public_result、screen_collection_candidates；内部结果含句柄，跨 Flow Out 用 public_result 去除。它不能在宿主 Python 上凭 JSON 代替真实 browser，也不支持 frame/Shadow 集合。导出不会创建页面；示例 main 会新建 Edge 页面，维护已有调用应按真实对象来源接入公开函数。详细参数见 [locator-maintenance.md](locator-maintenance.md)。
 
-完整 VisualFlow 对照通过 `guide flow-mapping` 访问，不随 Skills 展开。按原 name/function 检索受影响条目，核对参数、返回、对象来源及异常差异；映射不证明当前 SDK 或目标环境已验收。
+完整 VisualFlow 对照见 [xbot-visual-to-xbot.md](xbot-visual-to-xbot.md)，不随 Skills 展开。按原 name/function 检索受影响条目，核对参数、返回、对象来源及异常差异；映射不证明当前 SDK 或目标环境已验收。

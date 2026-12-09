@@ -190,9 +190,6 @@ fn render_success(data: Option<&Value>) -> String {
     {
         return render_web(data, command);
     }
-    if let Some(markdown) = data.get("markdown").and_then(Value::as_str) {
-        return markdown.into();
-    }
     // codeflow.read returns source in content. Do not indent or JSON-escape source.
     if let Some(content) = data.get("content").and_then(Value::as_str) {
         return content.into();
@@ -772,16 +769,8 @@ mod tests {
     }
 
     #[test]
-    fn guide_and_source_preserve_raw_text() {
-        let markdown = "# Guide\n\nUse `xbot-cli info`.\n";
+    fn source_preserves_raw_text() {
         let source = "def main():\n    print('你好')\n";
-        assert_eq!(
-            render(
-                &json!({"ok":true,"data":{"topic":"cli","markdown":markdown}}),
-                OutputMode::Text
-            ),
-            markdown
-        );
         assert_eq!(
             render(
                 &json!({"ok":true,"data":{"flow_id":"main","content":source}}),

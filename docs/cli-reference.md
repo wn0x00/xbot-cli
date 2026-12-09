@@ -26,7 +26,7 @@ xbot-cli info --json    # 一条命令汇总客户端版本、安装目录、MCP
 ```
 
 > [!TIP]
-> 离线帮助（`help` / `schema` / `guide` / `version`）、浏览器自动化（`web`）、Windows 自动化（`win32`）和企业开放平台（`oapi`）按各自前提独立使用，**并不强制要求打开影刀设计器**。
+> 离线帮助（`help` / `schema` / `version`）、浏览器自动化（`web`）、Windows 自动化（`win32`）和企业开放平台（`oapi`）按各自前提独立使用，**并不强制要求打开影刀设计器**。
 
 ---
 
@@ -48,7 +48,7 @@ xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动�
 
 - 重新运行会强制覆盖已安装的内置 Skill 目录（同时清理旧版残留文件，无需额外传 `--yes`）。
 - 检测到旧版 `xbot-app-dev` / `xbot-development-standards` / `xbot-cli-doc` 目录时，会自动整目录备份到 `.agents/skill-backups/` 后再安装。
-- Skills 仅安装规范、操作流程及根目录元数据，不包含代码或脚本。元数据/定位能力通过 `xbot-cli maintain` 执行，模板和应用模块用 `maintain resources/export` 获取，详见 [内置维护能力](maintain-runtime.md)。完整调用对照用 `guide flow-mapping` 访问；所有内容读取当前可执行文件，不实时读取 GitHub。
+- Skills 仅安装规范、操作流程及根目录元数据，不包含代码或脚本。元数据/定位能力通过 `xbot-cli maintain` 执行，模板和应用模块用 `maintain resources/export` 获取，详见 [内置维护能力](maintain-runtime.md)。完整调用对照见 [影刀公共 Flow 指令 → xbot Python 调用对应清单](xbot-visual-to-xbot.md)。
 - 未经用户明确允许不得修改已有指令 / 模块的名称、启用状态或分组；已有指令编码禁止修改，即使用户要求也须拒绝并提醒“已发布指令修改指令编码将影响线上调用”。新增指令或任一 In/Out 参数，必须完善指令描述、参数声明、中文 label / 说明和动作描述，并验证真实面板、保存及完整重开。
 - 每份 Skill 的 `openai.yaml` 保存在根目录并注释用途，不建立 `agents/` 子目录；Codex 标准 UI 元数据路径为 `agents/openai.yaml`，根目录配置不保证自动加载。
 
@@ -148,7 +148,7 @@ xbot-cli flow params set process2 --operations '@params.json' --expect-app <app-
 xbot-cli flow params set process2 --operations '@params.json' --expect-app <app-id> --json
 ```
 
-详细 JSON 写法、默认值表与 6.3/6.4 差异见 [流程参数使用指南](flow-parameters.md)（离线命令：`xbot-cli guide flow-parameters`）。
+详细 JSON 写法、默认值表与 6.3/6.4 差异见 [流程参数使用指南](flow-parameters.md)。
 
 ### 已发布应用运行（`task`）
 

@@ -163,4 +163,4 @@ snapshot/report 通过 --out 写入新文件，CLI 另输出统一 JSON envelope
 | 非零 / issues_found | 有问题或输入/快照不可用，停止成功交付并处理 |
 | 2 / needs_review | 基线、格式或人工证据不足，不能算通过 |
 
-报告始终 acceptance_complete=false，manual_evidence=not_verified；phase 只是标签，不能证明真实关闭、保存、重开、中文渲染、旧消费者、用户授权或发布。检查器也不能完整认证文案质量或保护所有版本的身份字段，须单独记录编码比较、授权和 [新增完成清单](../SKILL.md#completion) 的逐项证据。运行命令与报告语义可查 `xbot-cli help maintain metadata` 和 `xbot-cli guide maintain-runtime`；不把离线通过写成客户端已验收。
+报告始终 acceptance_complete=false，manual_evidence=not_verified；phase 只是标签，不能证明真实关闭、保存、重开、中文渲染、旧消费者、用户授权或发布。检查器也不能完整认证文案质量或保护所有版本的身份字段，须单独记录编码比较、授权和 [新增完成清单](../SKILL.md#completion) 的逐项证据。运行命令与报告语义可查 `xbot-cli help maintain metadata` 和 [maintain-runtime 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md)；不把离线通过写成客户端已验收。

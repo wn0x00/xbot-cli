@@ -1,4 +1,4 @@
-//! 离线指南与纯文档 Skill 安装；可执行实现由 CLI 模块内置。
+//! 纯文档 Skill 安装；可执行实现由 CLI 模块内置。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,82 +7,6 @@ use serde_json::{json, Value};
 
 use crate::runtime::CmdOut;
 use crate::runtime::{BackendError, Res};
-
-const CLI_DOC: &str = include_str!("../../skills/xbot-cli/SKILL.md");
-const ACTIVITY_DEV: &str = include_str!("../../skills/xbot-activity-dev/SKILL.md");
-const ACTIVITY_FIX: &str = include_str!("../../skills/xbot-activity-fix/SKILL.md");
-const OPERATIONS: &str = include_str!("../../skills/xbot-cli/references/operations.md");
-const METADATA: &str = include_str!("../../skills/xbot-activity-dev/references/metadata.md");
-const WEB_REPAIR: &str = include_str!("../../skills/xbot-activity-fix/references/web-repair.md");
-const WINDOWS_REPAIR: &str =
-    include_str!("../../skills/xbot-activity-fix/references/windows-repair.md");
-const FLOW_PARAMETERS: &str = include_str!("../../docs/flow-parameters.md");
-
-const MAINTENANCE_RUNTIME: &str = include_str!("../../docs/maintain-runtime.md");
-const FLOW_MAPPING: &str = include_str!("../../docs/xbot-visual-to-xbot.md");
-const LOCATOR_CONTRACTS: &str = include_str!("../../docs/locator-maintenance.md");
-const UIA_CONTRACTS: &str = include_str!("../../docs/uia-maintenance.md");
-
-const TOPICS: &[(&str, &str, &str)] = &[
-    (
-        "maintain-runtime",
-        "内置维护命令、模板与应用模块接口",
-        MAINTENANCE_RUNTIME,
-    ),
-    (
-        "flow-mapping",
-        "完整 VisualFlow 到 xbot/Python 调用对照",
-        FLOW_MAPPING,
-    ),
-    (
-        "locator-contracts",
-        "Web 定位与集合的详细合同和记录格式",
-        LOCATOR_CONTRACTS,
-    ),
-    (
-        "uia-contracts",
-        "UIA 资产、请求及专用动作协议",
-        UIA_CONTRACTS,
-    ),
-    ("cli-doc", "xbot-cli 使用方式、功能与注意事项", CLI_DOC),
-    ("activity-dev", "指令开发规范、任务清单与模板", ACTIVITY_DEV),
-    ("activity-fix", "指令维护流程、兼容与验收", ACTIVITY_FIX),
-    (
-        "activity-metadata",
-        "文案、公开状态与模块分组的修改步骤",
-        METADATA,
-    ),
-    (
-        "cli-contract",
-        "CLI 操作参考:命令契约、运行、Web/Windows 与 MCP 兼容",
-        OPERATIONS,
-    ),
-    (
-        "flow-parameters",
-        "流程 In/Out 参数与默认值",
-        FLOW_PARAMETERS,
-    ),
-    ("web-module", "Web 自动化与定位修复", WEB_REPAIR),
-    ("win-design", "Windows 窗口、控件与动作边界", WINDOWS_REPAIR),
-];
-
-pub fn cmd_guide(topic: Option<&str>) -> Res<CmdOut> {
-    if let Some(topic) = topic {
-        let (_, _, content) = TOPICS
-            .iter()
-            .find(|(name, _, _)| *name == topic)
-            .ok_or_else(|| {
-                BackendError::new("BAD_ARGS", format!("未知 guide 主题: {topic}"))
-                    .with_hint("xbot-cli guide 查看全部主题")
-            })?;
-        return Ok((json!({"topic": topic, "markdown": content}), vec![]));
-    }
-    let topics: Vec<Value> = TOPICS
-        .iter()
-        .map(|(name, description, _)| json!({"topic": name, "description": description}))
-        .collect();
-    Ok((json!({"topics": topics}), vec![]))
-}
 
 struct PendingBundle {
     target: PathBuf,

@@ -139,10 +139,6 @@ try {
     JSON.stringify([{ op: 'upsert', name: 'items', type: 'list', direction: 'In' }]));
   assert.equal(parameterPreview.status, 0, parameterPreview.stderr);
   assert.equal(JSON.parse(parameterPreview.stdout).data.arguments.operations[0].type, 'list');
-  const parameterGuide = invoke(['guide', 'flow-parameters', '--json']);
-  assert.equal(parameterGuide.status, 0, parameterGuide.stderr);
-  assert.equal(JSON.parse(parameterGuide.stdout).data.markdown,
-    readFileSync(join(root, 'docs/flow-parameters.md'), 'utf8'));
   const sourcePreview = invoke(['flow', 'source', 'write', 'main', '--file', '-', '--dry-run', '--json'],
     'xbot_visual.programing.log(text="preview")\n');
   assert.equal(sourcePreview.status, 0, sourcePreview.stderr);
@@ -195,30 +191,6 @@ try {
       assert.deepEqual(readFileSync(join(installedRoot, file)), readFileSync(join(sourceRoot, file)),
         `Installed ${bundled.name} resource differs: ${file}`);
     }
-  }
-  const standardsGuide = invoke(['guide', 'activity-dev', '--json']);
-  assert.equal(standardsGuide.status, 0, standardsGuide.stderr);
-  assert.equal(JSON.parse(standardsGuide.stdout).data.markdown,
-    readFileSync(join(root, 'skills', 'xbot-activity-dev', 'SKILL.md'), 'utf8'));
-  assert.match(invoke(['guide', 'cli-contract']).stdout, /^# /);
-  for (const [topic, resource] of [
-    ['maintain-runtime', 'docs/maintain-runtime.md'],
-    ['flow-mapping', 'docs/xbot-visual-to-xbot.md'],
-    ['locator-contracts', 'docs/locator-maintenance.md'],
-    ['uia-contracts', 'docs/uia-maintenance.md'],
-    ['cli-doc', 'skills/xbot-cli/SKILL.md'],
-    ['activity-dev', 'skills/xbot-activity-dev/SKILL.md'],
-    ['activity-fix', 'skills/xbot-activity-fix/SKILL.md'],
-    ['activity-metadata', 'skills/xbot-activity-dev/references/metadata.md'],
-    ['web-module', 'skills/xbot-activity-fix/references/web-repair.md'],
-    ['win-design', 'skills/xbot-activity-fix/references/windows-repair.md'],
-    ['cli-contract', 'skills/xbot-cli/references/operations.md'],
-    ['flow-parameters', 'docs/flow-parameters.md'],
-  ]) {
-    const result = invoke(['guide', topic, '--json']);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(JSON.parse(result.stdout).data.markdown,
-      readFileSync(join(root, resource), 'utf8'), `Stale embedded guide: ${topic}`);
   }
   const nativeSchema = invoke(['schema', 'win32', 'snapshot']);
   assert.equal(nativeSchema.status, 0, nativeSchema.stderr);

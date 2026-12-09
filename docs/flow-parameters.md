@@ -1,6 +1,6 @@
 # 流程参数使用指南
 
-适用于 CodeFlow 和 VisualFlow 的 In/Out 参数查询与批量维护（离线也可通过 `xbot-cli guide flow-parameters` 查阅）。  
+适用于 CodeFlow 和 VisualFlow 的 In/Out 参数查询与批量维护。
 CLI 会按实际 MCP 通道自动分流：**影刀 6.4（Copilot MCP）** 走客户端原生参数接口，**影刀 6.3（Legacy MCP）** 走本地元数据适配器，两者的命令与 JSON 输入格式完全一致。
 
 ---

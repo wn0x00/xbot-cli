@@ -196,7 +196,6 @@ pub fn execute(group: Group) -> Res<CmdOut> {
                 .execute(),
         },
         Group::Schema { path } => schema::cmd_schema(&Cli::command(), &path),
-        Group::Guide { topic } => guide::cmd_guide(topic.as_deref()),
         Group::Install { skills, global } => {
             if !skills {
                 Err(BackendError::new("BAD_ARGS", "请显式指定 --skills"))

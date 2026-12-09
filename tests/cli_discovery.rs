@@ -270,43 +270,6 @@ fn schema_remains_machine_readable_without_an_output_flag() {
 }
 
 #[test]
-fn guide_is_readable_markdown_unless_json_is_requested() {
-    let index = stdout(&invoke(&["guide"]));
-    assert!(index.contains("cli-contract"));
-    assert!(serde_json::from_str::<Value>(&index).is_err());
-    let markdown = stdout(&invoke(&["guide", "cli-contract"]));
-    assert!(markdown.trim_start().starts_with('#'));
-    assert!(markdown.contains("xbot-cli"));
-    let value = json_success(&invoke(&["guide", "cli-contract", "--json"]));
-    assert_eq!(value["data"]["topic"], "cli-contract");
-    assert_eq!(
-        value["data"]["markdown"].as_str().unwrap().trim(),
-        markdown.trim()
-    );
-}
-
-#[test]
-fn activity_dev_guide_is_available_offline() {
-    let index = json_success(&invoke(&["guide", "--json"]));
-    assert!(index["data"]["topics"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|entry| entry["topic"] == "activity-dev"));
-    let value = json_success(&invoke(&["guide", "activity-dev", "--json"]));
-    assert_eq!(value["data"]["topic"], "activity-dev");
-    assert_eq!(
-        value["data"]["markdown"],
-        include_str!("../skills/xbot-activity-dev/SKILL.md")
-    );
-    let markdown = stdout(&invoke(&["guide", "activity-dev"]));
-    assert_eq!(
-        markdown.trim(),
-        value["data"]["markdown"].as_str().unwrap().trim()
-    );
-}
-
-#[test]
 fn piped_business_output_is_json_and_explicit_text_is_readable() {
     let args = ["app", "create", "preview-app", "--dry-run"];
     let value = json_success(&invoke(&args));
