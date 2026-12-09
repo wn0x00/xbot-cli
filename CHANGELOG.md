@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [0.12.7](https://github.com/wn0x00/xbot-cli/compare/v0.12.6...v0.12.7) (2026-12-09)
+
+v0.12.7 — 开发体验加固与依赖升级
+
+- 升级依赖：`windows` crate 0.62.2 → 0.101.0（#45），GitHub Actions `setup-node` 7.1.0 → 7.2.0（#46）。win32 激活、`ReplaceFileW` 与 UIA 等真实链路已按发布流程完成本地故障与离线采集验证，真实影刀客户端链路仍需现场验收。
+- 新增 `pretest:npm` 原生二进制版本守护：单独运行 `test:npm` 时，对缺失或过期的 `native/win32-x64/xbot-cli.exe` 直接给出明确的重建提示，不再以版本断言假失败。
+- CI Windows 构建加入 Rust 依赖与 `target` 缓存（SHA 固定的 `actions/cache@v6`，按 `Cargo.lock` 与 `rust-toolchain.toml` 派生 key），缩短全量编译时间。
+- 拆分超大源文件：`web/bridge.rs` 的管道发现与显式目标校验移入 `web/bridge/pipes.rs`，`flow_params_engine.rs` 的原始 JSON 扫描器与 AST 移入 `flow_params_engine/json_scan.rs`，行为零变更。
+- 新增 panic hook：任何未预期 panic 通过 stderr 输出与常规错误一致的 JSON 信封（`ok=false`、`error.code=INTERNAL_PANIC`、`retryable=false`，附 panic 位置），替代默认静默 abort。
+- 发版指南补充发版前 `cargo audit` 检查说明。
+
 ## [0.12.6](https://github.com/wn0x00/xbot-cli/compare/v0.12.5...v0.12.6) (2026-12-08)
 
 v0.12.6 — CLI 内置维护能力，Skills 只保留规范与流程
