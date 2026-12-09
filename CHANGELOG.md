@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.12.8](https://github.com/wn0x00/xbot-cli/compare/v0.12.7...v0.12.8) (2026-12-09)
+
+v0.12.8 — 移除 wiki 命令
+
+- 移除 `xbot-cli wiki`（list / search / read）：影刀 6.4 代客户端的 Copilot MCP 仅提供 `xbot-bash` / `execute_cell`，不再提供 `wiki.list` / `wiki.search` / `wiki.read`，该命令组在当前客户端上恒返回 `MCP_CAPABILITY_UNAVAILABLE`（#48）。
+- 同步移除 schema 语义元数据、帮助示例与内置 Skill 中对 wiki 的描述；命令发现与叶子命令计数断言同步更新。
+
 ## [0.12.7](https://github.com/wn0x00/xbot-cli/compare/v0.12.6...v0.12.7) (2026-12-09)
 
 v0.12.7 — 开发体验加固与依赖升级
