@@ -58,7 +58,7 @@ xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动�
 
 ### 输出模式
 
-- 终端交互默认简洁文本；管道或重定向默认紧凑 JSON；脚本与 Agent 调用请始终显式传 `--json`。
+- 终端交互默认简洁文本；管道或重定向默认紧凑 JSON（snapshot 默认 AccTree 文本）；程序需要完整结构时显式传 `--json`。
 - 成功结果写 **stdout**（退出码 `0`），失败写 **stderr**（非零退出码）。
 
 | 选项 | 说明 |
@@ -99,17 +99,20 @@ Get-Content hello.py -Raw | xbot-cli flow code write hello --file - --expect-app
 
 ### 应用（`app`）与指令（`activity`）
 
+`app exit` / `activity exit`：退出编辑器返回主页面。
+
 ```powershell
 xbot-cli app list --json                           # 列出应用
 xbot-cli app open <app-id> --json                  # 以编辑模式打开应用
 xbot-cli app save --expect-app <app-id> --json     # 保存当前编辑应用
-xbot-cli app sync --expect-app <app-id> --json     # 同步云端并关闭 Studio（不发布）
+xbot-cli app exit --expect-app <app-id> --json     # 退出编辑器返回主页面
 xbot-cli app publish <app-id> --log "版本说明" --dry-run --json
 xbot-cli app publish <app-id> --log "版本说明" --yes --json
 
 # 查询与打开“我开发的指令”（list 依赖 oapi 凭据；open 直接走本机客户端）
 xbot-cli activity list --page 1 --page-size 20 --json
 xbot-cli activity open <activity-id> --json
+xbot-cli activity exit --expect-app <activity-id> --json  # 退出编辑器返回主页面
 ```
 
 ### 流程读写、静态检查与运行（`flow`）
@@ -188,14 +191,16 @@ xbot-cli python package uninstall openpyxl --expect-app <app-id> --json
 # 1. 查询本机浏览器与影刀插件安装状态
 xbot-cli web browser list --json
 
-# 2. 打开网页或附着当前活动页（指定 --browser 且未运行时自动启动目标浏览器）
+# 2. 打开网页或附着当前活动页（open 必要时自动启动浏览器）
 xbot-cli web open baidu.com --browser edge --json
 xbot-cli web active --browser edge --json
 
-# 3. 获取带元素编号（ref）的完整页面快照
+# 3. 获取概览和 iframe 目录，再按业务范围展开（编号取自返回结果）
 xbot-cli web snapshot --browser edge
+xbot-cli web snapshot --browser edge --frame <frame-id> --snapshot <snapshot-id>
+xbot-cli web snapshot --browser edge --root <ref> --snapshot <snapshot-id>
 
-# 4. 用当前快照中的真实 ref 执行交互（默认同时返回新快照与等价影刀 Python 代码）
+# 4. 用当前快照中的真实 ref 执行交互（仅返回操作结果与等价影刀 Python 代码，需要观察时再执行 snapshot）
 xbot-cli web fill e4 "影刀 RPA" --browser edge
 xbot-cli web click e7 --browser edge
 xbot-cli web press Enter --browser edge
@@ -207,12 +212,67 @@ xbot-cli web xpath e7 e8 --browser edge --json
 # 6. 截取当前标签页可视区域截图（会先激活目标标签页；png 默认，jpeg 可设质量）
 xbot-cli web screenshot --browser edge --output page.png
 xbot-cli web screenshot --browser edge --output page.jpg --image-format jpeg --quality 80
+
+# 7. 采集元素库配置及红框截图，默认常规定位，可显式启用 XPath 定位
+xbot-cli web selector e7 --name 查询 --browser edge --output query.json
+xbot-cli web selector e7 e8 --name 预约组 --locator-mode xpath --browser edge --output reserve.json
 ```
 
-- 不需要返回新快照或影刀 Python 时，可分别附加 `--no-snapshot`、`--no-python`。
+`web selector` 输出可移植采集 JSON 和同名 PNG，不直接写入工程。多个 ref 作为样本生成完整相似组，实际匹配数 `count` 可以大于样本数 `sample_count`；所有样本必须被覆盖，补充定位条件时保留完整组成员。单元素仍须唯一匹配。元素截图默认后台执行，不切换标签页、不抢焦点、不还原最小化窗口；失败直接报错，不退回前台截图。`selector create/update` 使用 ref 时复用该截图方式，无须额外参数。单元素裁剪时四周留 32 CSS 像素（页面边缘截断），相似组截取整页并给全部匹配成员加红框；截图期间固定滚动条占位，避免布局变宽造成红框偏移。完成或失败后清理红框并恢复滚动与临时样式。常规节点始终保留，`--locator-mode xpath` 另写 `<xpath enable="true">` 分段配置；SDK 把常规节点编译成 XPath 不代表启用了该模式。
+
+`WEB_BRIDGE_BUSY`（Windows 231）只表示管道当前没有可用连接实例，不证明有流程正在运行。影刀 `ShadowBot.UIAutomation.Provider.exe` 可能持续持有 Chrome/Edge 的连接。CLI 遇到占用时会自动通过本机客户端的 UIAutomation 共享接口转发原浏览器协议，继续使用快照、iframe、Shadow Root 和元素库采集；成功结果中 `browser_context.transport` 为 `uia-shared`，直接连接为 `named-pipe`。主管道被占用时优先协商共享连接，避免备用管道接受连接却不回复握手导致卡住。
+
+已有页面/ref 绑定保留原浏览器管道与标签页；原页关闭会报 `WEB_CONTEXT_CHANGED`，可用 `web active --browser <id>` 重新绑定。存在多个用户目录、无法确认共享接口的目标时返回 `WEB_UIA_PROFILE_AMBIGUOUS`；显式 `XBOT_WEB_PIPE` 和影刀 CEF 不启用共享连接。旧客户端不支持共享接口时仍限时等待原管道；失败的 JSON 包含 `shared_connection` 原因，新绑定还提供 `connection_attempts` 和 `waited_ms`。已连接后的握手或动作失败不换连接重放，也不因占用启动浏览器。
+
+影刀以管理员权限运行、CLI 使用普通权限时，系统可能拒绝写入浏览器或共享管道。CLI 遇到这个确切权限错误后自动发起 Windows UAC 请求；用户同意后，仅由临时的管理员连接助手打开该管道，原命令继续在当前 CLI 执行，参数、stdin、输出和页面绑定保持不变。`browser_context.elevated=true` 表示本次连接使用了助手。连接关闭后助手退出；不安装后台服务，不重启影刀，不重放已执行的请求。
+
+UAC 必须由用户确认，CLI 不能绕过。取消时返回 `WEB_ELEVATION_CANCELLED`，助手启动或连接失败返回 `WEB_ELEVATION_FAILED`，两者均不自动重试。无人值守或不希望弹出 UAC 时设置 `$env:XBOT_WEB_ELEVATE='0'`；移除该环境变量恢复自动请求。禁用提权或已是管理员但仍被拒绝时，共享接口返回 `WEB_UIA_ACCESS_DENIED`，直接管道返回 `WEB_BRIDGE_ACCESS_DENIED`，可检查运行账号/系统策略或手动在管理员 PowerShell 运行 CLI。未发现/无法连接仍返回 `WEB_BRIDGE_UNAVAILABLE`。
+
+### 当前应用元素库（`selector`）
+
+直接使用当前打开的应用，自动完成采集、入库、备份、保存和 reload，无需退出编辑器或填写应用目录。`--group` 支持已有 Web 分组的名称或 ID；新建省略时，按采集页面标题复用同名 Web 分组，多个同名分组按元素库顺序使用第一个，仅无匹配分组时创建，分组与元素一并写入；标题为空需显式指定分组。更新省略时保留原组，查询/删除省略时不限定分组。显式指定的分组名或元素名称不唯一时须使用准确 ID。生成定位时补充文字、名称等语义条件，并校验实际命中节点与所选元素一致，避免仅凭 `/` 等宽泛条件定位。
+
+```powershell
+xbot-cli selector create e7 --name "查询" --browser edge
+xbot-cli selector create e7 e8 --name "预约组" --group "业务按钮" --locator-mode xpath --browser edge
+xbot-cli selector update "查询" e9 --browser edge
+xbot-cli selector update <元素ID> --name "新名称" --group "目标分组"
+xbot-cli selector search "查询" --group "业务按钮"
+xbot-cli selector search --id <元素ID> --details --json
+xbot-cli selector delete "测试元素" --group "业务按钮"
+```
+
+create/update 可用 `--file query.json` 代替 ref 读取已有采集文件。update/delete 接受元素 ID 或完整名称；update 的 --name 显式改名、--group 移动分组，未提供时保留原值。delete/search 的 --group 限定查找范围。新建默认 regular，更新沿用原定位模式，--locator-mode 可显式切换。search 支持关键词、--id、--limit/--offset 和 --details，查询最近保存的元素库；若存在未保存修改会明确提示。
+
+写操作在工程外自动创建备份和阶段回执；出现新编辑、切换工程、运行任务或文件漂移时停止。回执的 applied/phase/reloaded/readback_verified/persisted_verified 区分写入、刷新、回读及持久化，部分失败先核对，不能盲目重放。操作不发布，也不返回元素快照。
+
+离线导入仍支持 `maintain selector import --file query.json --app-dir <xbot_robot> --app-id <app-id> --group <Web分组ID> --out receipt.json`；旧接口按 ID 更新时以 --id 代替 --group 且不改名换组。不同文档的相似组、缩放/变换 iframe、自定义 XML namespace 和不可完整截图会明确拒绝。
+
+- 仅 `web snapshot` 返回快照；open/active、导航及控件操作均不自动采集。`--no-python` 可省略等价代码；旧 `--no-snapshot` 仍可接收，但已无须填写。
+- `web open` 优先复用在线浏览器；未连接且未指定 `--browser` 时，优先启动支持 Web 的系统默认浏览器，再选 Chrome/Edge 或已注册浏览器。指定浏览器则仅启动该目标；显式 `XBOT_WEB_PIPE` 和 `cef` 保留原连接方式。
+- 浏览器只有后台进程或没有普通窗口时，open 可创建窗口；沿用 0.12.10 的页面信息观察流程后返回。CEF 保留原有 `chrome.create` 及无窗口恢复协议；需要观察元素时调用 snapshot，观察失败不重复 open。
+- `snapshot` 在终端和管道默认均输出 AccTree 无障碍树，使用 `- 角色 "名称" [ref=编号]` 和缩进表达层级。`--snapshot-view acctree/tree/compact/table/jsonl` 切换 AccTree、带 `├─/└─/│` 连接线的树形、紧凑层级、表格、JSON Lines；`raw` 查看后端原始文本。`--json` / `--format json/pretty` 显式返回完整 JSON 信封。
+- Web 默认显示主页面概览与 iframe 目录，折叠子文档和深层区域，名称/属性长文本标记截断，整次文本输出默认最多 10000 字符；`--max-chars` 可调整。框架目录保留 parent/owner 关系，同 URL 的 iframe 仍按不同 fN 区分。底层当前仍完整采集可读取的框架，优化的是返回给 Agent 的内容。
+- `--frame fN` 展开指定 iframe，`--root ref` 展开指定元素子树；同时传入时 root 必须属于该 frame。范围展开、`--snapshot ID`、非零 `--offset` 读取同一份缓存，不重采集/不重编号。分页保留版本、范围、筛选、样式，按 next_offset 续读；零行进展时增大预算。`--filter/--role` 搜索完整所选范围（含 iframe），再限制输出；没有在概览看到目标不代表不存在。
+- 浏览器动作会使缓存失效；页面/所选 iframe 导航刷新、版本替换等情况明确报错，需要先运行不带范围/版本的 snapshot。动态 DOM 变化后也应重新观察。`--full` 显式完整展开所选范围并取消默认字符/长文本截断；仍可组合 `--max-chars`。`--json` 保留整份原始结构，`--output` 保存完整原始文本，不受展示预算影响。
 - `ref` 仅对当前页面当前快照有效，iframe 内的 `ref` 带文档作用域前缀，不能去掉前缀或跨页复用。
 - `web screenshot` 走影刀协议 `browser.captureVisibleArea`（`chrome.tabs.captureVisibleTab`），只抓窗口可视区域且窗口必须可见；`--output` 必须是新文件名，不覆盖已有文件；省略 `--output` 时图像 base64 只在 `--json` 输出中返回。
 - 更多导航与交互命令（`goto`、`reload`、`go-back`、`go-forward`、`dblclick`、`hover`、`check`、`select`、`eval`、`close`）可用 `xbot-cli help web` 查看。
+
+```powershell
+# 复用已返回的 snapshot-id，切换展示样式
+xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view acctree
+xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view tree
+xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view compact
+xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view table
+xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view jsonl
+# 同一范围/样式下续读；需要时增加预算或显式完整展开
+xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view jsonl --offset <next_offset>
+xbot-cli web snapshot --frame <frame-id> --snapshot <snapshot-id> --max-chars 20000
+xbot-cli web snapshot --snapshot <snapshot-id> --full
+```
+
+JSON Lines 输出仅含 JSON 记录：首条为 snapshot 元信息，中间为 frame/node（保留 ref、parent、depth、状态及属性），末条 summary 给出 total_rows、shown、partial、next_offset 和警告计数；逐行独立可解析，不混入普通提示文字。原始 JSON 信封中的完整数据结构保持不变。
 
 ---
 
@@ -230,7 +290,7 @@ xbot-cli win32 activate --hwnd <HWND> --pid <PID> --json
 # 3. 采集 UIA 元素树快照（返回 snapshot_id 与各控件 ref）
 xbot-cli win32 snapshot --hwnd <HWND> --pid <PID> --format text
 
-# 4. 检查控件属性并执行动作（动作前会校验窗口/控件身份，动作后自动返回新快照）
+# 4. 检查控件属性并执行动作（动作前校验窗口/控件身份，动作只返回结果）
 xbot-cli win32 inspect w4 --snapshot <SNAPSHOT_ID> --json
 xbot-cli win32 click w4 --snapshot <SNAPSHOT_ID>                # 默认物理点击；可选 --method invoke
 xbot-cli win32 fill w8 "替换文本" --snapshot <SNAPSHOT_ID>
@@ -240,7 +300,16 @@ xbot-cli win32 scroll w12 down --snapshot <SNAPSHOT_ID>
 ```
 
 - `win32 snapshot` 和控件动作依赖安装有 `uiautomation` 的 Python，默认调用 `python`，也可用 `XBOT_UIA_PYTHON` 指定路径。
-- 每次动作消耗当前快照并返回一个新的 `snapshot_id`，后续动作必须使用新快照中的 `ref`。
+- 每次动作消耗当前快照，后续动作前须显式调用 `win32 snapshot`，使用新快照的 `snapshot_id/ref`；动作不会自动采集或返回树。
+- `win32 screenshot --hwnd <HWND> --pid <PID> --output window.png` 截取指定窗口（含边框），不依赖 UIA、Python 或影刀，不自动激活/还原窗口。默认 PNG，--image-format jpeg --quality 85 可选 JPEG；输出文件不覆盖，指定 --output 时不重复返回 base64，省略时用 --json 获取。隐藏、最小化、身份不符或超时会报错；部分硬件加速/受保护窗口可能空白，须查看图像核对。不返回元素树。
+
+```powershell
+xbot-cli win32 screenshot --hwnd <HWND> --pid <PID> --output window.png
+xbot-cli win32 screenshot --hwnd <HWND> --pid <PID> --output window.jpg --image-format jpeg --quality 85
+xbot-cli win32 screenshot --hwnd <HWND> --pid <PID> --json
+```
+
+- `win32 snapshot` 默认也用 AccTree 无障碍树，管道同样如此；`--snapshot-view acctree/tree/compact/table/jsonl` 切换 AccTree、连接线树形、紧凑层级、表格、JSON Lines。JSON Lines 将采集完整性和警告保留在元信息记录中；所有展示均保留密码脱敏，完整结构使用 `--json`。
 - 激活机制、企微内置适配与支持边界见 [Windows 原生激活指南](windows-native-components.md)。
 
 ---

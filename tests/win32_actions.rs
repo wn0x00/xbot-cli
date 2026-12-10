@@ -32,7 +32,7 @@ fn action_discovery_declares_context_effects_and_timeout() {
             if action == "inspect" {
                 json!(["read"])
             } else {
-                json!(["interact", "write_snapshot"])
+                json!(["interact"])
             }
         );
         let timeout = schema["args"]

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+元素库管理、后台截图与快照输出优化
+
+- 新增 `selector create/update/delete/search`，直接操作当前打开应用的元素库，支持元素 ID、完整名称、关键词查询及分组名称或 ID；新增和更新可直接使用当前快照 ref，无需手动填写工程目录。
+- 支持常规定位与 XPath 定位、单元素与相似元素组，以及 iframe / open Shadow Root 上下文。完善相似组的样本覆盖与完整成员校验，增加文字、名称等语义条件，避免生成过于宽泛的定位。
+- 新增省略 `--group` 时自动复用与网页标题同名的 Web 分组；多个同名分组按元素库顺序选择第一个，无匹配时才创建。更新省略分组时保留原组。
+- 元素截图在后台执行；单元素截图保留 32 CSS 像素边距，相似元素组截取整页并标记全部匹配成员。红框使用 4px 小圆角，修复整页截图时的边框偏移，截图结束后清理红框并恢复滚动和临时样式。
+- 元素库写入自动备份、保存、reload 和回读验证，无需关闭重开编辑器；保留元素 ID 及无关 XML 字段，并通过阶段回执区分已写入、已刷新和已持久化，便于判断部分失败。
+- 优化 Chrome / Edge 管道持续占用时的连接：自动通过影刀 UIAutomation 共享接口转发，保留原浏览器和页面绑定；遇到确切权限不足时可请求 Windows UAC，由临时管理员连接助手打开管道，用户确认后继续原命令。
+- 优化 `web open` 自动启动浏览器及仅后台进程、无普通窗口场景；未指定浏览器时优先选择支持影刀插件的系统默认浏览器。影刀 CEF 保留原协议，open 沿用原有页面信息观察后的返回时机。
+- Web / Windows 快照默认使用 AccTree 展示，通过 `--snapshot-view acctree/tree/compact/table/jsonl` 切换样式。Web 默认输出页面概览和 iframe 目录，文本预算为 10000 字符，支持按 frame / root 展开、固定快照分页、筛选及显式完整展示，减少 Agent 上下文占用。
+- 新增 `win32 screenshot`，按 HWND / PID 截取指定窗口，支持 PNG / JPEG、质量参数和文件输出，无需 UIA 或 Python，不自动激活窗口。
+- 全面更新内置 Skills 的命令、路径及开发维护流程；普通 XPath 维护按 snapshot / xpath 和原调用验证。明确保留“业务函数 → 测试函数 → main”的指令模块规范，正式环境跳过测试，开发测试以 `exit()` 阻止后续业务重复执行；Skills 继续仅包含规范和操作流程。
+- **兼容性调整：** `app sync` / `activity sync` 改为 `app exit` / `activity exit`，作用为退出编辑器返回主页面。仅显式 `web snapshot` / `win32 snapshot` 返回元素快照，其他操作不再自动附带快照；snapshot 在终端和管道中默认均输出 AccTree 文本，程序读取完整结构须显式传入 `--json`。
+
 ## [0.12.12](https://github.com/wn0x00/xbot-cli/compare/v0.12.11...v0.12.12) (2026-12-09)
 
 v0.12.12 — Web 可视区域截图

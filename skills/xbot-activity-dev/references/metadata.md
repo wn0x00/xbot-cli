@@ -32,11 +32,11 @@
 | In/Out 中文名 | `prototype.block.json#/blocks/<按 function 匹配>/inputs或outputs/<按 name 匹配>/label` | 离线样本及文案兼容测试覆盖；UI 是否消费该字段须实际观察 |
 | 参数说明/提示 | `flow params list/set` 的 description；原型提示按现场结构 | CLI 参数契约与原型 UI 提示分开确认，不假定 description=tips |
 | 动作描述 | 对应 block 的 comment，使用 `%内部参数名%` | 离线样本及占位符检查覆盖；渲染语法仍须当前版本核对 |
-| 启用/禁用 | 对应 flow.opened、block.hidden、Python/XML 精确成员 | 离线四层检查覆盖；另有 ShadowBot 6.3.39 的历史观察，非当前版本证明 |
+| 启用/禁用 | 对应 flow.opened、block.hidden、Python/XML 精确成员 | 离线四层检查覆盖；当前客户端生成结果仍须现场确认 |
 | 分组与模块归属 | package.flow_groups、flows[].groupName | 离线组引用检查覆盖；根级 null 是检查器适配，新组 ID/排序按现场生成 |
 | 枚举及业务展示 | 对应 editor 选项显示字段或实际业务代码 | 没有通用显示键；保留内部 value，分别验证界面和输出契约 |
 
-离线证据由仓库 `tests/skill/test_metadata.py` 的配置、文案兼容及分组用例覆盖；测试不随 Skill 安装。历史来源为原版 `version-evidence.md` 的 2026-11-04 记录（ShadowBot 6.3.39，部分配合 CLI 0.9.1）：眼睛关闭后 opened=false、hidden=true，Python/XML 移除对应公开入口；本包没有该记录的原始现场日志。
+离线证据由仓库 `tests/skill/test_metadata.py` 的配置、文案兼容及分组用例覆盖；测试不随 Skill 安装，也不能代替当前客户端的真实展示与保存重开验收。
 
 实际任务沿用同一表格补充“CLI/运行客户端/provider → 实际字段与旧新值 → schema 或样本来源 → UI/保存/重开结果”。现场核验后才升级证据等级；未知标题、提示、新组 ID 等先查同版本有效样本。需修改副本确认字段时，也须在用户已允许的改动范围内进行，不在原指令试改名称、编码、开关或分组。不能用本稿路径、测试样本或版本号代替现场依据，也不另增版本说明 Markdown。
 
@@ -46,24 +46,24 @@
 有客户端表单/菜单或受支持接口时使用实际能力；源码和流程参数优先用 CLI。缺元数据接口时，采用以下关闭后结构化维护路径，不编造 flag、不内存热改。
 
 1. 确认 app_id、版本、实际应用目录与目标清单，记录编码、名称、开关和分组基线及“字段/模块 → 旧值 → 目标值”。名称、开关、分组变更须对应用户明确授权；编码修改要求直接拒绝，继续其他可完成项。留存可恢复原文和消费者影响。
-2. 设计器打开时先 save，再直接 sync；独立 status 必须读到 `studio.opened=false`。已关闭则从下一步继续。reload、force open 和命令回执不能替代关闭中间态。
+2. 指令编辑器打开时先 `activity save`，再 `activity exit`；独立执行 `info --json`，确认 `data.runtime.ok=true` 且 `data.runtime.state.studio.opened=false`。普通应用对应使用 app 命令。已退出则从下一步继续。reload、force open 和命令回执不能替代退出中间态。
 3. **关闭后**重新读取最新文件，更新工程外备份和修改前检查快照；保存/关闭可能改过文件，不能盲用关闭前哈希。快照不含可恢复原文，须另存原文件。
 4. 按下方对应规程生成最小候选，校验唯一绑定、参数、组引用及模板；新增指令或参数须同时完善指令介绍、参数说明与 label、动作描述。需要检查器时填写全量状态和本次精确许可，不用许可放行编码变化或未获授权的配置调整。写前再确认仍关闭、文件未漂移，有并发变化先合并，不整份覆盖。
 5. 最小写入并复核实际 diff。中途失败回读各层已写/未写项，不能用旧目录全量回滚覆盖同期修改。
-6. 正常 open，独立核对正确工程及 `studio.opened=true`，进行当前版本实际有效的保存。无脏保存未必重建注册；涉及注册时核对真实生成结果，必要时使用已验证的生成路径，不临时改描述制造“保存成功”。
+6. 正常 open，独立通过 `info --json` 核对正确工程及 `data.runtime.state.studio.opened=true`，进行当前版本实际有效的保存。无脏保存未必重建注册；涉及注册时核对真实生成结果，必要时使用已验证的生成路径，不临时改描述制造“保存成功”。
 7. 回读配置、保护文件与实际 UI，按任务观察标题、提示、动作摘要、公开状态或分组；保存后另留稳定快照。
-8. 再 sync → info 确认 false → 正常 open → 真实保存 → 回读比较稳定快照。核对原编码不变，名称、开关及分组没有未授权变化，新增参数与文案完整保留。漂移时保留差异并排查生成路径，不能每次保存后补文件或改页签掩盖。
+8. 再 exit → info 确认 false → 正常 open → 真实保存 → 回读比较稳定快照。核对原编码不变，名称、开关及分组没有未授权变化，新增参数与文案完整保留。漂移时保留差异并排查生成路径，不能每次保存后补文件或改页签掩盖。
 
 ```powershell
-xbot-cli app save --expect-app <app-id> --json
-xbot-cli app sync --expect-app <app-id> --json
+xbot-cli activity save --expect-app <activity-id> --json
+xbot-cli activity exit --expect-app <activity-id> --json
 xbot-cli info --json
-# 仅在 runtime.state.studio.opened=false 后备份、结构化修改和静态核对。
-xbot-cli app open <app-id> --json
-xbot-cli app save --expect-app <app-id> --json
+# 仅在 data.runtime.ok=true 且 data.runtime.state.studio.opened=false 后备份、修改和核对。
+xbot-cli activity open <activity-id> --json
+xbot-cli activity save --expect-app <activity-id> --json
 ```
 
-sync 是正常可直接使用的关闭能力，本身不改指令逻辑、参数、开关或归组，不发布。正常开发维护与关闭重开无需另问同步确认；无改动的 uploaded=false 不阻止关闭核验，异常先查状态。完整语义见 [CLI 主文件](../../xbot-cli/SKILL.md#sync)。纯展示/归组任务不为验收额外提交业务。
+exit 用于退出编辑器返回主页面，异常先用 info 核对状态；操作见 [CLI 主文件](../../xbot-cli/SKILL.md#exit)。纯展示/归组任务不为验收额外提交业务。
 
 <a id="text"></a>
 ## 标题、label、说明、业务展示与描述
@@ -110,7 +110,7 @@ sync 是正常可直接使用的关闭能力，本身不改指令逻辑、参数
 
 1. 以 filename/function 确认目标和当前状态。禁用点击常亮眼睛；启用悬浮目标行后点击眼睛，观察结果，不盲目连点。
 2. 真实保存，回读 opened、hidden、Python 函数和 XML 成员的完整集合、绑定、签名及 In/Out。
-3. sync 并独立确认关闭，正常 open、真实保存后复核；按影响验证原配置旧消费者，不为验证重放结果未知的写动作。
+3. exit 并独立确认关闭，正常 open、真实保存后复核；按影响验证原配置旧消费者，不为验证重放结果未知的写动作。
 
 **关闭后维护方法：**
 

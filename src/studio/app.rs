@@ -22,8 +22,9 @@ pub fn app_new(name: &str, desc: Option<&str>) -> Res<CmdOut> {
             || e.message.contains("已被打开")
             || e.message.to_lowercase().contains("busy")
         {
-            return Err(BackendError::new("STUDIO_BUSY", e.message)
-                .with_hint("Studio 已打开别的应用:先 xbot-cli app sync(保存上传并关闭),再重试"));
+            return Err(BackendError::new("STUDIO_BUSY", e.message).with_hint(
+                "Studio 已打开别的应用:先 xbot-cli app exit(退出编辑器返回主页面),再重试",
+            ));
         }
         return Err(e);
     }
@@ -178,14 +179,14 @@ pub fn app_save() -> Res<CmdOut> {
     let errs = flow::diagnose_after_mutation("save", &r)?;
     let empty = errs.as_array().map(|a| a.is_empty()).unwrap_or(true);
     let nxt = if empty {
-        vec!["xbot-cli app sync   # 上传到云端(会关闭 Studio)".into()]
+        vec!["xbot-cli app exit   # 退出编辑器返回主页面".into()]
     } else {
-        vec!["# 有静态错误,先修复再 sync".into()]
+        vec!["# 有静态错误,先修复再退出编辑器".into()]
     };
     Ok((json!({"save": r, "static_errors": errs}), nxt))
 }
 
-pub fn app_sync() -> Res<CmdOut> {
+pub fn app_exit() -> Res<CmdOut> {
     let app_id = runtime::require_current_edit_mode()?;
     let t0 = chrono::Local::now();
     let call = runtime::shell_cli(STUDIO_SYNC_ARGS, 300);
@@ -195,13 +196,17 @@ pub fn app_sync() -> Res<CmdOut> {
         .unwrap_or(false);
     let uploaded = runtime::log_has_upload(&app_id, t0);
     let mut data = sync_outcome(&app_id, call, closed, uploaded)?;
-    if !uploaded {
-        data["note"] = json!("后端报告同步完成，但未观察到本次上传日志；若没有改动，可能无需上传");
+    data["command"] = json!("app.exit");
+    data["exited"] = json!(closed);
+    if !closed {
+        return Err(BackendError::new(
+            "EXIT_NOT_CONFIRMED",
+            "尚未确认编辑器退出；请读取 info 核对当前页面和原生结果",
+        )
+        .with_data(data)
+        .with_retryable(false));
     }
-    Ok((
-        data,
-        vec!["xbot-cli app publish <app-id> --log '说明'  # 发布新版本".into()],
-    ))
+    Ok((data, vec![]))
 }
 
 fn sync_outcome(app_id: &str, call: Res<Value>, closed: bool, uploaded: bool) -> Res<Value> {
@@ -487,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn unchanged_app_sync_can_succeed_without_an_upload_log() {
+    fn unchanged_app_exit_can_succeed_without_an_upload_log() {
         let data = sync_outcome("app-1", Ok(json!({"success":true})), true, false).unwrap();
         assert_eq!(data["synced"], true);
         assert_eq!(data["uploaded"], false);

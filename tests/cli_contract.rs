@@ -92,6 +92,110 @@ fn missing_leaf_arguments_are_errors_but_command_groups_are_discoverable() {
 }
 
 #[test]
+fn selector_commands_have_offline_previews_and_current_app_context() {
+    for (args, action) in [
+        (
+            vec![
+                "selector",
+                "create",
+                "e15",
+                "--name",
+                "测试元素",
+                "--group",
+                "业务按钮",
+                "--browser",
+                "edge",
+            ],
+            "selector.create",
+        ),
+        (
+            vec![
+                "selector",
+                "update",
+                "测试元素",
+                "e28",
+                "e33",
+                "--locator-mode",
+                "xpath",
+            ],
+            "selector.update",
+        ),
+        (
+            vec![
+                "selector",
+                "update",
+                "element-id",
+                "--name",
+                "新名称",
+                "--group",
+                "目标分组",
+            ],
+            "selector.update",
+        ),
+        (
+            vec!["selector", "delete", "测试元素", "--group", "业务按钮"],
+            "selector.delete",
+        ),
+        (
+            vec!["selector", "search", "预约", "--group", "业务按钮"],
+            "selector.search",
+        ),
+        (
+            vec!["selector", "search", "--id", "element-id", "--details"],
+            "selector.search",
+        ),
+    ] {
+        let mut preview = args.clone();
+        preview.extend(["--dry-run", "--json"]);
+        let value = envelope(&invoke(&preview, None, None), 0);
+        assert_eq!(value["data"]["action"], action);
+        assert_eq!(value["data"]["target"]["app"], "current_at_execution");
+        assert_eq!(value["data"]["snapshot_after"], false);
+        let path = &args[..2];
+        let schema = envelope(
+            &invoke(&["schema", path[0], path[1], "--json"], None, None),
+            0,
+        );
+        assert_eq!(schema["data"]["requires_studio"], true);
+        assert_eq!(schema["data"]["confirmation"], "none");
+    }
+}
+
+#[test]
+fn selector_invalid_inputs_fail_before_connecting_to_studio() {
+    for alias in ["delte", "del"] {
+        let value = envelope(
+            &invoke(&["selector", alias, "测试元素", "--json"], None, None),
+            2,
+        );
+        assert_eq!(value["error"]["code"], "BAD_ARGS");
+    }
+    for args in [
+        vec![
+            "selector",
+            "create",
+            "--name",
+            "测试元素",
+            "--dry-run",
+            "--json",
+        ],
+        vec!["selector", "update", "测试元素", "--dry-run", "--json"],
+        vec![
+            "selector",
+            "update",
+            "测试元素",
+            "--locator-mode",
+            "xpath",
+            "--dry-run",
+            "--json",
+        ],
+    ] {
+        let value = envelope(&invoke(&args, None, None), 2);
+        assert_eq!(value["error"]["code"], "BAD_INPUT");
+    }
+}
+
+#[test]
 fn schemas_support_canonical_and_legacy_nested_paths() {
     for args in [
         vec!["schema", "tool", "studio", "call"],
@@ -231,14 +335,33 @@ fn selected_browser_preserves_pipe_for_action_snapshot_and_eval() {
         0,
     );
     assert_eq!(opened["data"]["browser_context"]["browser_id"], "cef");
+    assert!(opened["data"].get("snapshot").is_none());
     assert_eq!(
-        opened["data"]["snapshot"]["browser_context"]["browser_id"],
-        "cef"
+        server
+            .calls()
+            .iter()
+            .filter(|method| *method == "chrome.create")
+            .count(),
+        1
     );
-    assert_eq!(
-        opened["data"]["snapshot"]["browser_context"]["pipe"],
-        server.endpoint
+    assert!(server
+        .calls()
+        .iter()
+        .any(|method| method == "browser.getInfo"));
+    assert!(!server
+        .calls()
+        .iter()
+        .any(|method| method == "chrome.executeJavaScriptInBackground"));
+    let snapshot = envelope(
+        &invoke(
+            &["web", "snapshot", "--browser", "cef", "--json"],
+            None,
+            Some(&server.endpoint),
+        ),
+        0,
     );
+    assert_eq!(snapshot["data"]["browser_context"]["browser_id"], "cef");
+    assert_eq!(snapshot["data"]["browser_context"]["pipe"], server.endpoint);
     let evaluated = envelope(
         &invoke(
             &[
@@ -268,6 +391,38 @@ fn selected_browser_preserves_pipe_for_action_snapshot_and_eval() {
     );
     assert_eq!(rejected["error"]["code"], "WEB_BROWSER_CONFLICT");
     assert!(wrong.calls().is_empty());
+}
+
+#[test]
+fn cef_with_an_explicit_pipe_keeps_the_original_no_window_error_without_replay() {
+    let server = MockBridge::with_prefix("b99c93f4-6881-4d74-af43-2f3463fe1cc5", |method, _| {
+        (method == "chrome.create").then(|| json!({"__error":"No current window"}))
+    });
+    let value = envelope(
+        &invoke(
+            &["web", "open", "example.com", "--browser", "cef"],
+            None,
+            Some(&server.endpoint),
+        ),
+        1,
+    );
+    assert_eq!(value["error"]["code"], "WEB_BRIDGE_FAILED");
+    assert_eq!(
+        server
+            .calls()
+            .iter()
+            .filter(|method| *method == "chrome.create")
+            .count(),
+        1
+    );
+    assert!(!server
+        .calls()
+        .iter()
+        .any(|method| method == "chrome.executeJavaScriptInBackground"));
+    assert!(!server
+        .calls()
+        .iter()
+        .any(|method| method == "browser.getInfo"));
 }
 
 #[test]
@@ -384,7 +539,7 @@ fn web_short_commands_send_literal_bridge_arguments_once() {
 }
 
 #[test]
-fn web_open_takes_a_snapshot_and_preserves_backend_fields_and_refs() {
+fn web_open_returns_context_without_capturing_a_snapshot() {
     let server = MockBridge::new(|_, _| None);
     let value = envelope(
         &invoke(
@@ -395,10 +550,17 @@ fn web_open_takes_a_snapshot_and_preserves_backend_fields_and_refs() {
         0,
     );
     let calls = server.calls();
+    let requests = server.requests.lock().unwrap();
     assert_eq!(
-        calls
+        requests
             .iter()
-            .filter(|method| *method == "chrome.create")
+            .filter(
+                |request| request["method"] == "chrome.executeJavaScriptInBackground"
+                    && request["params"]["code"]
+                        .as_str()
+                        .unwrap_or("")
+                        .contains("chrome.tabs.create")
+            )
             .count(),
         1
     );
@@ -412,14 +574,315 @@ fn web_open_takes_a_snapshot_and_preserves_backend_fields_and_refs() {
     assert_eq!(value["data"]["success"], true);
     assert_eq!(value["data"]["backend"], "chrome-bridge");
     assert_eq!(value["data"]["url"], "https://example.com/");
-    assert_eq!(
-        value["data"]["snapshot"]["acc_tree_meta"]["kind"], "full",
-        "{value}"
+    assert!(value["data"].get("snapshot").is_none());
+    assert!(value["data"].get("snapshot_display").is_none());
+    assert!(calls.iter().any(|method| method == "browser.getInfo"));
+    assert!(!calls.iter().any(|method| method == "debugger.sendCommand"));
+    assert!(value["data"].get("load_state").is_none());
+    assert_eq!(value["data"]["browser_context"]["sdk_mode"], "edge");
+}
+
+#[test]
+fn web_open_retains_upstream_page_observation_before_returning() {
+    let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let observed = Arc::clone(&reads);
+    let server = MockBridge::new(move |method, _| {
+        if method == "browser.getInfo" && observed.fetch_add(1, Ordering::SeqCst) < 2 {
+            Some(json!({"url":"about:blank","title":""}))
+        } else {
+            None
+        }
+    });
+    let value = envelope(
+        &invoke(
+            &["web", "open", "example.com"],
+            None,
+            Some(&server.endpoint),
+        ),
+        0,
     );
-    assert!(value["data"]["snapshot"]["result"]
+    assert_eq!(value["data"]["url"], "https://example.com/");
+    assert_eq!(value["data"]["title"], "Example Domain");
+    assert_eq!(reads.load(Ordering::SeqCst), 3);
+    assert!(value["data"].get("load_state").is_none());
+    assert!(value["data"].get("warning").is_none());
+    assert!(value["data"].get("snapshot").is_none());
+    let requests = server.requests.lock().unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| {
+                request["method"] == "chrome.executeJavaScriptInBackground"
+                    && request["params"]["code"]
+                        .as_str()
+                        .unwrap_or("")
+                        .contains("chrome.tabs.create")
+            })
+            .count(),
+        1
+    );
+    assert!(!requests
+        .iter()
+        .any(|request| request["method"] == "debugger.sendCommand"));
+}
+
+#[test]
+fn web_open_observation_failure_preserves_the_created_tab_without_replay() {
+    let server = MockBridge::new(|method, _| {
+        (method == "browser.getInfo").then(|| json!({"__error":"document unavailable"}))
+    });
+    let value = envelope(
+        &invoke(
+            &["web", "open", "example.com"],
+            None,
+            Some(&server.endpoint),
+        ),
+        0,
+    );
+    assert_eq!(value["data"]["applied"], true);
+    assert_eq!(value["data"]["browser_context"]["tab_id"], 1);
+    assert_eq!(
+        value["data"]["warning"]["code"],
+        "WEB_BRIDGE_OBSERVATION_FAILED"
+    );
+    assert!(value["data"].get("snapshot").is_none());
+    let requests = server.requests.lock().unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| {
+                request["method"] == "chrome.executeJavaScriptInBackground"
+                    && request["params"]["code"]
+                        .as_str()
+                        .unwrap_or("")
+                        .contains("chrome.tabs.create")
+            })
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn web_open_never_replays_a_create_error() {
+    let server = MockBridge::new(|method, params| {
+        (method == "chrome.executeJavaScriptInBackground"
+            && params["code"]
+                .as_str()
+                .unwrap_or("")
+                .contains("chrome.tabs.create"))
+        .then(|| json!({"__error":"create result unknown"}))
+    });
+    let value = envelope(
+        &invoke(
+            &["web", "open", "example.com"],
+            None,
+            Some(&server.endpoint),
+        ),
+        1,
+    );
+    assert_eq!(value["error"]["code"], "WEB_BRIDGE_FAILED");
+    assert_eq!(
+        server
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| {
+                request["method"] == "chrome.executeJavaScriptInBackground"
+                    && request["params"]["code"]
+                        .as_str()
+                        .unwrap_or("")
+                        .contains("chrome.tabs.create")
+            })
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn explicit_web_snapshot_captures_the_tree_and_defaults_to_acctree() {
+    let server = MockBridge::new(|_, _| None);
+    let value = envelope(
+        &invoke(&["web", "snapshot", "--json"], None, Some(&server.endpoint)),
+        0,
+    );
+    assert_eq!(value["data"]["acc_tree_meta"]["kind"], "full");
+    assert_eq!(value["data"]["snapshot_display"]["view"], "acctree");
+    assert!(value["data"]["result"]
         .as_str()
         .unwrap()
         .contains("[ref=e4]"));
+    assert_eq!(
+        server
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| {
+                request["params"]["commandParam"]["expression"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("ariaSnapshot(document.body")
+            })
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn scoped_snapshot_reuses_the_capture_and_rejects_replaced_versions_and_navigation() {
+    let navigated = Arc::new(AtomicBool::new(false));
+    let document = Arc::clone(&navigated);
+    let server = MockBridge::new(move |method, params| {
+        if method != "debugger.sendCommand" || params["method"] != "Runtime.evaluate" {
+            return None;
+        }
+        let expression = params["commandParam"]["expression"].as_str().unwrap_or("");
+        let value = if expression.contains("ariaSnapshot(document.body") {
+            json!({"text":"- textbox Name [ref=e4]","document_id":"doc-original","url":"https://example.com/",
+                "tree":{"role":"fragment","children":[{"role":"textbox","name":"Name","ref":"e4"}]},
+                "elements":[{"role":"textbox","name":"Name","ref":"e4"}]})
+        } else if expression == "window.__xbotPreviewDocumentId||null" {
+            json!(if document.load(Ordering::SeqCst) {
+                "doc-changed"
+            } else {
+                "doc-original"
+            })
+        } else {
+            return None;
+        };
+        Some(json!({"result":{"value":value}}))
+    });
+    let captured = envelope(
+        &invoke(&["web", "snapshot", "--json"], None, Some(&server.endpoint)),
+        0,
+    );
+    let id = captured["data"]["snapshot_id"].as_str().unwrap();
+    let result = invoke(
+        &[
+            "web",
+            "snapshot",
+            "--root",
+            "e4",
+            "--snapshot",
+            id,
+            "--snapshot-view",
+            "jsonl",
+        ],
+        None,
+        Some(&server.endpoint),
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let rows: Vec<Value> = String::from_utf8(result.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(rows[0]["snapshot_id"], id);
+    assert_eq!(rows[0]["cached"], true);
+    assert_eq!(rows[1]["ref"], "e4");
+    assert_eq!(
+        server
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| request["params"]["commandParam"]["expression"]
+                .as_str()
+                .unwrap_or("")
+                .contains("ariaSnapshot(document.body"))
+            .count(),
+        1
+    );
+    let second = envelope(
+        &invoke(&["web", "snapshot", "--json"], None, Some(&server.endpoint)),
+        0,
+    );
+    assert_ne!(second["data"]["snapshot_id"], id);
+    let old = envelope(
+        &invoke(
+            &["web", "snapshot", "--snapshot", id, "--json"],
+            None,
+            Some(&server.endpoint),
+        ),
+        1,
+    );
+    assert_eq!(old["error"]["code"], "WEB_SNAPSHOT_STALE");
+    navigated.store(true, Ordering::SeqCst);
+    let stale = envelope(
+        &invoke(
+            &["web", "snapshot", "--root", "e4", "--json"],
+            None,
+            Some(&server.endpoint),
+        ),
+        1,
+    );
+    assert_eq!(stale["error"]["code"], "WEB_SNAPSHOT_STALE");
+    navigated.store(false, Ordering::SeqCst);
+    envelope(
+        &invoke(
+            &["web", "fill", "e4", "sample", "--json"],
+            None,
+            Some(&server.endpoint),
+        ),
+        0,
+    );
+    let invalidated = envelope(
+        &invoke(
+            &["web", "snapshot", "--root", "e4", "--json"],
+            None,
+            Some(&server.endpoint),
+        ),
+        1,
+    );
+    assert_eq!(invalidated["error"]["code"], "WEB_SNAPSHOT_MISSING");
+}
+
+#[test]
+fn snapshot_defaults_to_bounded_acctree_in_pipes_and_accepts_all_styles() {
+    let server = MockBridge::new(|_, _| None);
+    let plain = invoke(&["web", "snapshot"], None, Some(&server.endpoint));
+    assert!(plain.status.success());
+    assert!(String::from_utf8_lossy(&plain.stdout).starts_with("页面快照"));
+    assert!(String::from_utf8_lossy(&plain.stdout).contains("### AccTree\n- textbox Name [ref=e4]"));
+    let jsonl = invoke(
+        &["web", "snapshot", "--snapshot-view", "jsonl"],
+        None,
+        Some(&server.endpoint),
+    );
+    assert!(jsonl.status.success());
+    for line in String::from_utf8_lossy(&jsonl.stdout).lines() {
+        serde_json::from_str::<Value>(line).unwrap();
+    }
+    for style in ["acctree", "compact", "table", "jsonl", "tree", "raw"] {
+        let value = envelope(
+            &invoke(
+                &["web", "snapshot", "--snapshot-view", style, "--json"],
+                None,
+                Some(&server.endpoint),
+            ),
+            0,
+        );
+        assert_eq!(value["data"]["snapshot_display"]["view"], style);
+        assert!(value["data"]["result"]
+            .as_str()
+            .unwrap()
+            .contains("[ref=e4]"));
+    }
+    for options in [
+        vec!["--frame", "../../wrong"],
+        vec!["--root", "#selector"],
+        vec!["--max-chars", "1"],
+        vec!["--snapshot-view", "invalid"],
+    ] {
+        let mut args = vec!["web", "snapshot", "--json"];
+        args.extend(options);
+        envelope(&invoke(&args, None, None), 2);
+    }
 }
 
 #[test]
@@ -458,7 +921,7 @@ fn web_open_reports_missing_bridge() {
 }
 
 #[test]
-fn web_snapshot_failure_does_not_turn_a_successful_click_into_a_retry() {
+fn web_click_never_requests_a_followup_snapshot_or_replays_the_action() {
     let server = MockBridge::new(|method, params| {
         if method == "debugger.sendCommand"
             && params["method"] == "Runtime.evaluate"
@@ -493,8 +956,14 @@ fn web_snapshot_failure_does_not_turn_a_successful_click_into_a_retry() {
         1
     );
     assert_eq!(value["data"]["applied"], true);
-    assert!(value["data"].get("warning").is_some());
-    assert!(value["data"].to_string().contains("snapshot unavailable"));
+    assert!(value["data"].get("snapshot").is_none());
+    assert!(value["data"].get("warning").is_none());
+    assert!(!requests.iter().any(|request| {
+        request["params"]["commandParam"]["expression"]
+            .as_str()
+            .unwrap_or("")
+            .contains("ariaSnapshot(document.body")
+    }));
 }
 
 #[test]
@@ -597,7 +1066,7 @@ fn web_failed_action_and_legacy_raw_action_are_never_repeated() {
             .iter()
             .filter(|method| *method == "debugger.sendCommand")
             .count(),
-        2
+        1
     );
 
     let server = MockBridge::new(|method, _| {
@@ -621,7 +1090,7 @@ fn web_failed_action_and_legacy_raw_action_are_never_repeated() {
             .iter()
             .filter(|method| *method == "debugger.sendCommand")
             .count(),
-        2
+        1
     );
     assert_eq!(value["data"]["result"], "legacy");
 }
@@ -647,7 +1116,7 @@ fn web_fill_reports_the_actual_bridge_error() {
                 .iter()
                 .filter(|method| *method == "debugger.sendCommand")
                 .count(),
-            2
+            1
         );
         if format == "json" {
             let value = envelope(&result, 1);
@@ -979,7 +1448,23 @@ fn default_bridge_response(method: &str, params: &Value) -> Value {
         "Extension.GetVersion" => json!("test-extension"),
         "chrome.query" => json!([1]),
         "chrome.create" => json!(1),
-        "browser.getInfo" => {
+        "chrome.executeJavaScriptInBackground"
+            if params["code"]
+                .as_str()
+                .unwrap_or("")
+                .contains("chrome.tabs.create") =>
+        {
+            json!({"id":1,"url":"https://example.com/","title":"Example Domain","status":"loading"})
+        }
+        "chrome.executeJavaScriptInBackground"
+            if params["code"]
+                .as_str()
+                .unwrap_or("")
+                .contains("JSON.stringify({ua:") =>
+        {
+            json!("{\"ua\":\"Edg/130.0\",\"brands\":[]}")
+        }
+        "browser.getInfo" | "chrome.getTab" => {
             json!({"url":"https://example.com/","title":"Example Domain","active":true})
         }
         "debugger.sendCommand" if params["method"] == "Runtime.evaluate" => {
@@ -1149,15 +1634,16 @@ fn application_assertion_blocks_writes_to_another_application() {
 }
 
 #[test]
-fn app_sync_exposes_native_sync_close_and_previews_without_backend_calls() {
+fn app_exit_previews_native_close_without_backend_calls() {
     let server = MockMcp::new(studio_fixture);
-    let help = invoke(&["help", "app", "sync"], None, Some(&server.endpoint));
+    let help = invoke(&["help", "app", "exit"], None, Some(&server.endpoint));
     assert!(help.status.success());
     let text = String::from_utf8(help.stdout).unwrap();
-    assert!(text.contains("shadowbot.shell-cli.exe studio current sync"));
-    assert!(text.contains("不发布应用"));
+    assert!(text.contains("退出编辑器返回主页面"));
+    assert!(!text.contains("上传"));
+    assert!(!text.contains("保存/同步"));
     let schema = envelope(
-        &invoke(&["schema", "app", "sync"], None, Some(&server.endpoint)),
+        &invoke(&["schema", "app", "exit"], None, Some(&server.endpoint)),
         0,
     );
     assert_eq!(schema["data"]["effects"], json!(["write", "close_studio"]));
@@ -1167,7 +1653,7 @@ fn app_sync_exposes_native_sync_close_and_previews_without_backend_calls() {
         &invoke(
             &[
                 "app",
-                "sync",
+                "exit",
                 "--expect-app",
                 "11111111-1111-1111-1111-111111111111",
                 "--dry-run",
@@ -1178,7 +1664,7 @@ fn app_sync_exposes_native_sync_close_and_previews_without_backend_calls() {
         ),
         0,
     );
-    assert_eq!(preview["data"]["action"], "app.sync");
+    assert_eq!(preview["data"]["action"], "app.exit");
     assert_eq!(
         preview["data"]["arguments"]["shell_args"],
         json!(["studio", "current", "sync"])
@@ -1188,13 +1674,13 @@ fn app_sync_exposes_native_sync_close_and_previews_without_backend_calls() {
 }
 
 #[test]
-fn app_sync_rejects_a_different_app_before_invoking_native_sync() {
+fn app_exit_rejects_a_different_app_before_invoking_native_sync() {
     let server = MockMcp::new(studio_fixture);
     let value = envelope(
         &invoke(
             &[
                 "app",
-                "sync",
+                "exit",
                 "--expect-app",
                 "22222222-2222-2222-2222-222222222222",
                 "--json",
@@ -1206,6 +1692,119 @@ fn app_sync_rejects_a_different_app_before_invoking_native_sync() {
     );
     assert_eq!(value["error"]["code"], "APP_MISMATCH");
     assert_eq!(server.calls(), ["app.get_info"]);
+}
+
+#[test]
+fn activity_exit_is_discoverable_offline_and_old_sync_names_are_rejected() {
+    let server = MockMcp::new(studio_fixture);
+    for group in ["app", "activity"] {
+        let help = invoke(&["help", group, "exit"], None, Some(&server.endpoint));
+        assert!(help.status.success());
+        assert!(String::from_utf8_lossy(&help.stdout).contains("退出编辑器返回主页面"));
+        let preview = envelope(
+            &invoke(
+                &[group, "exit", "--dry-run", "--json"],
+                None,
+                Some(&server.endpoint),
+            ),
+            0,
+        );
+        assert_eq!(preview["data"]["action"], format!("{group}.exit"));
+        assert_eq!(
+            preview["data"]["arguments"]["shell_args"],
+            json!(["studio", "current", "sync"])
+        );
+        envelope(
+            &invoke(&[group, "sync", "--json"], None, Some(&server.endpoint)),
+            2,
+        );
+    }
+    assert!(server.calls().is_empty());
+}
+
+#[test]
+fn window_screenshot_is_discoverable_and_preview_validates_inputs_without_capture() {
+    let schema = envelope(&invoke(&["schema", "win32", "screenshot"], None, None), 0);
+    assert_eq!(schema["data"]["requires_studio"], false);
+    assert_eq!(schema["data"]["supports_dry_run"], true);
+    let preview = envelope(
+        &invoke(
+            &[
+                "win32",
+                "screenshot",
+                "--hwnd",
+                "0x7b",
+                "--pid",
+                "42",
+                "--dry-run",
+                "--json",
+            ],
+            None,
+            None,
+        ),
+        0,
+    );
+    assert_eq!(preview["data"]["target"]["hwnd"], 123);
+    assert_eq!(preview["data"]["backend"], "PrintWindow");
+    assert_eq!(preview["data"]["activate"], false);
+    assert_eq!(preview["data"]["restore"], false);
+    assert_eq!(preview["data"]["snapshot_after"], false);
+    for options in [
+        vec!["--hwnd", "wrong"],
+        vec!["--quality", "75"],
+        vec!["--output", ""],
+        vec!["--timeout", "0"],
+        vec!["--image-format", "gif"],
+    ] {
+        let mut args = vec![
+            "win32",
+            "screenshot",
+            "--hwnd",
+            "123",
+            "--pid",
+            "42",
+            "--dry-run",
+            "--json",
+        ];
+        // Avoid duplicate hwnd: the invalid-value case supplies its own target flag.
+        if options[0] == "--hwnd" {
+            args = vec!["win32", "screenshot", "--pid", "42", "--dry-run", "--json"];
+        }
+        args.extend(options);
+        envelope(&invoke(&args, None, None), 2);
+    }
+}
+
+#[test]
+fn web_screenshot_uses_new_upstream_protocol_without_requesting_an_element_snapshot() {
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jg2kAAAAASUVORK5CYII=";
+    let server = MockBridge::new(move |method, _| {
+        (method == "browser.captureVisibleArea").then(|| json!(png))
+    });
+    let value = envelope(
+        &invoke(
+            &["web", "screenshot", "--json"],
+            None,
+            Some(&server.endpoint),
+        ),
+        0,
+    );
+    assert_eq!(value["data"]["image_base64"], png);
+    assert!(value["data"].get("snapshot").is_none());
+    let requests = server.requests.lock().unwrap();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|r| r["method"] == "browser.captureVisibleArea")
+            .count(),
+        1
+    );
+    assert!(!requests
+        .iter()
+        .any(|r| r["params"]["commandParam"]["expression"]
+            .as_str()
+            .unwrap_or("")
+            .contains("ariaSnapshot(document.body")));
 }
 
 #[test]

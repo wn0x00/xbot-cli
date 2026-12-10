@@ -6,8 +6,13 @@
 
 ## 命令
 
+普通网页定位与维护直接用 `web snapshot`、`web xpath` 和原调用验证。`maintain web` 是保留的专用接口，按需使用，不作为维护或发布的必经步骤；Agent 流程见 [Web 维护](../skills/xbot-activity-fix/references/web-repair.md)。
+
+当前应用元素库优先用顶层 `selector create/update/delete/search`：自动识别当前工程，--group 接受已有分组名称或 ID，新增省略时按网页标题自动创建或复用 Web 分组，更新省略时保留原组。实时采集和入库可在一条命令内完成，无需填写工程或回执路径。maintain selector import 保留给显式路径及离线导入，详见 [CLI 元素库命令](cli-reference.md#当前应用元素库selector)。
+
 | 命令 | 输入和结果 |
 | --- | --- |
+| maintain selector import | --file、--app-dir、--app-id、--group（新增）或 --id（更新）、--out；合并 web selector 的常规/XPath 定位与红框截图。已打开同一工程时自动保存、reload、定位回读并再次保存；关闭时离线导入。保留身份及无关 XML，回执区分 applied/reloaded/readback_verified/persisted_verified |
 | maintain metadata snapshot | --app-dir、--app-id、--out；只读创建原始基线，不含可恢复原文 |
 | maintain metadata check | --app-dir、--policy、可选 --baseline/--stable-snapshot、--phase、--out；检查注册、契约、精确许可和保存重开漂移 |
 | maintain web usage capture | --flow、--locator、可选 --asset/--callsite、--out；读取打开且空闲的工程和原流程，用 AST 采集用途证据 |
@@ -22,7 +27,7 @@
 | maintain resources | 列出当前版本可导出资源和类型 |
 | maintain export | `<resource> --out <新文件>`；导出模板/应用模块，不接入、不运行业务 |
 
-Web 在线命令可带全局 `--expect-app`，内部固定调用当前 CLI，继承调用者的浏览器标签页与文档绑定，在采集及原流程读取时核对工程；它不确认业务账号或页面身份。元数据命令用 `--app-id` 指定磁盘工程，无需 Studio。
+Web 在线命令可带全局 `--expect-app`，内部固定调用当前 CLI，继承调用者的浏览器标签页与文档绑定，在采集及原流程读取时核对工程；它不确认业务账号或页面身份。元数据命令用 `--app-id` 指定磁盘工程，无需 Studio。元素库导入按实际编辑器状态选择离线或 reload 流程，写入和 reload 前核对工程、运行状态、未保存编辑及文件漂移；若写入后中止，先核对阶段回执，不重复新增。
 
 ```powershell
 xbot-cli maintain metadata snapshot --app-dir '<应用目录>' --app-id '<实际应用ID>' --out '<工程外baseline.json>' --json

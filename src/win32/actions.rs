@@ -198,24 +198,11 @@ impl PreparedAction {
                     "outcome":if issued {"unknown"} else {"not_applied"},"receipt_file":if issued {Some(&receipt)} else {None}}))
         })?;
         if self.action != "inspect" {
-            let hwnd = snapshot["scope"]["hwnd"].as_str().unwrap_or("");
-            let pid = snapshot["scope"]["process_id"].as_u64().unwrap_or(0) as u32;
-            let max_nodes = snapshot["limits"]["max_nodes"].as_u64().unwrap_or(1000) as u32;
-            let max_depth = snapshot["limits"]["max_depth"].as_u64().unwrap_or(12) as u32;
-            match crate::win32::snapshot(
-                hwnd,
-                pid,
-                max_nodes,
-                max_depth,
-                self.target.timeout,
-                snapshot["process_instance"].as_str(),
-            ) {
-                Ok(tree) => result["snapshot"] = tree,
-                Err(error) => {
-                    result["warning"] = json!({"code":error.code,
-                    "message":"动作已返回，但后续快照获取失败；请只补快照并核对结果，不要重复动作"})
-                }
-            }
+            result["next_step"] = json!(format!(
+                "win32 snapshot --hwnd {} --pid {}",
+                snapshot["scope"]["hwnd"].as_str().unwrap_or(""),
+                snapshot["scope"]["process_id"]
+            ));
         }
         Ok((result, vec![]))
     }

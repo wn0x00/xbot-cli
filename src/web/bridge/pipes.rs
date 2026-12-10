@@ -36,29 +36,39 @@ pub(crate) fn assert_pipe_target(path: &str, target: Option<&BrowserTarget>) -> 
     Ok(())
 }
 
-pub(crate) fn resolve_pipe(target: Option<&BrowserTarget>) -> Res<BridgePipeInfo> {
+pub(crate) fn resolve_pipes(target: Option<&BrowserTarget>) -> Res<Vec<BridgePipeInfo>> {
     if let Ok(pipe) = std::env::var("XBOT_WEB_PIPE") {
         if !pipe.trim().is_empty() {
             let path = normalize_pipe_path(pipe.trim());
             assert_pipe_target(&path, target)?;
             let name = path.trim_start_matches(r"\\.\pipe\").to_owned();
             let family = pipe_family(&name);
-            return Ok(BridgePipeInfo {
+            return Ok(vec![BridgePipeInfo {
                 name,
                 path,
                 family,
                 current_user: true,
                 multi_profile: true,
-            });
+            }]);
         }
     }
-    discover_bridge_pipes(target).into_iter().next().ok_or_else(|| {
-        BackendError::new("WEB_BRIDGE_UNAVAILABLE", match target {
-            Some(target) => format!("未发现指定浏览器 {} 的影刀插件管道",target.id),
-            None => "未发现影刀 Chrome Bridge 管道".into(),
-        })
-            .with_hint("先打开带影刀扩展的目标浏览器并访问普通页面；已安装不代表已连接，不会回退到其他浏览器")
-    })
+    let mut candidates = discover_bridge_pipes(target);
+    let first = candidates.first().cloned().ok_or_else(|| {
+        BackendError::new(
+            "WEB_BRIDGE_UNAVAILABLE",
+            match target {
+                Some(target) => format!("未发现指定浏览器 {} 的影刀插件管道", target.id),
+                None => "未发现影刀 Chrome Bridge 管道".into(),
+            },
+        )
+        .with_hint(
+            "先打开带影刀扩展的目标浏览器并访问普通页面；已安装不代表已连接，不会回退到其他浏览器",
+        )
+    })?;
+    // A fresh binding may use another endpoint for this browser/user. Never
+    // turn a busy Chrome pipe into an implicit switch to Edge or another user.
+    candidates.retain(|p| p.family == first.family && p.current_user == first.current_user);
+    Ok(candidates)
 }
 
 fn discover_bridge_pipes(target: Option<&BrowserTarget>) -> Vec<BridgePipeInfo> {

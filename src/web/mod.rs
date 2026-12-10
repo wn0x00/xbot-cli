@@ -1,8 +1,9 @@
 //! Playwright-style web commands executed through ShadowBot Chrome Bridge.
-//! No browser action is retried, including when its following snapshot fails.
+//! Browser actions are never retried; only explicit snapshot commands capture trees.
 
 pub(crate) mod bridge;
 pub(crate) mod browser;
+pub(crate) mod elevation;
 pub(crate) mod pipe;
 pub(crate) mod python_gen;
 pub(crate) mod session;
@@ -26,7 +27,6 @@ pub struct PreparedWeb {
     tool: &'static str,
     arguments: Value,
     timeout: u64,
-    snapshot_after: bool,
     python_after: bool,
     output: Option<PathBuf>,
     display: Value,
@@ -36,7 +36,7 @@ impl PreparedWeb {
     pub fn preview(&self) -> Value {
         let mut effects = vec![if matches!(
             self.command,
-            "web.snapshot" | "web.xpath" | "web.screenshot"
+            "web.snapshot" | "web.xpath" | "web.screenshot" | "web.selector"
         ) {
             "read"
         } else {
@@ -45,6 +45,9 @@ impl PreparedWeb {
         // 影刀的 captureVisibleArea 会激活目标标签页后才抓取可视区域。
         if self.command == "web.screenshot" {
             effects.push("activate-tab");
+        }
+        if self.command == "web.selector" {
+            effects.extend(["temporary-overlay", "scroll-and-restore"]);
         }
         if self.output.is_some() {
             effects.push("write-file");
@@ -55,7 +58,7 @@ impl PreparedWeb {
             "tool": self.tool,
             "arguments": self.arguments,
             "effects": effects,
-            "snapshot_after": self.snapshot_after,
+            "snapshot_after": false,
             "python_after": self.python_after,
             "output": self.output,
         })
@@ -78,12 +81,13 @@ impl PreparedWeb {
         })?;
         let mut data = response_object(response);
         data["command"] = json!(self.command);
-        data["snapshot_display"] = self.display;
         if self.python_after {
             data["python"] = crate::web::python_gen::generate(self.command, &self.arguments, &data);
         }
         data.as_object_mut().unwrap().remove("python_locator");
         if self.command == "web.snapshot" {
+            snapshot::validate_selection(&data, &self.display)?;
+            data["snapshot_display"] = self.display;
             if let Some(path) = self.output {
                 save_snapshot(&path, &data)?;
                 data["snapshot_file"] = json!(path);
@@ -95,33 +99,35 @@ impl PreparedWeb {
                 save_screenshot(&path, &bytes, &data)?;
                 data["screenshot_file"] = json!(path);
             }
+        } else if self.command == "web.selector" {
+            let path = self.output.expect("selector output validated");
+            let bytes = decode_screenshot(&data["screenshot"])?;
+            let image = path.with_extension("png");
+            save_screenshot(&image, &bytes, &data["screenshot"])?;
+            data["schema"] = json!("xbot-web-selector/1");
+            data["screenshot"]["file"] = json!(image);
+            let content = serde_json::to_vec_pretty(&data).expect("selector JSON");
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .map_err(|e| {
+                    BackendError::new(
+                        "FILE_WRITE",
+                        format!("{}: {e}; 截图已保存到 {}", path.display(), image.display()),
+                    )
+                })?;
+            file.write_all(&content)
+                .map_err(|e| BackendError::new("FILE_WRITE", e.to_string()))?;
+            return Ok((
+                json!({"command":self.command,"file":path,"screenshot_file":image,
+                "name":data["name"],"locator_mode":data["locator_mode"],"count":data["count"],"sample_count":data["sample_count"],
+                "screenshot_scope":data["screenshot_scope"],"borders_removed":data["borders_removed"],
+                "persisted":false}),
+                vec![],
+            ));
         } else if self.command != "web.xpath" {
             data["applied"] = json!(true);
-            if self.snapshot_after {
-                let context = &data["browser_context"];
-                let mut snapshot_args = json!({"tab_id":context["tab_id"],"pipe":context["pipe"]});
-                if let Some(browser) = context["browser_id"].as_str() {
-                    snapshot_args["browser"] = json!(browser);
-                }
-                match runtime::mcp_browser("web_snapshot", snapshot_args, 60) {
-                    Ok(snapshot) => data["snapshot"] = snapshot,
-                    Err(error) => {
-                        // The action succeeded. Reporting failure here could cause a caller
-                        // to repeat a click or submit; retain success with separate evidence.
-                        data["warning"] = json!({
-                            "code": "WEB_SNAPSHOT_FAILED",
-                            "message": "网页操作已成功，但后续快照获取失败",
-                            "hint": "先运行 xbot-cli web snapshot 查看当前页面；不要重复刚才的操作",
-                            "cause": {
-                                "code": error.code,
-                                "message": error.message,
-                                "hint": error.hint,
-                                "data": error.data,
-                            }
-                        });
-                    }
-                }
-            }
         }
         Ok((data, vec![]))
     }
@@ -222,16 +228,16 @@ fn action(command: &'static str, arguments: Value, options: &WebOptions) -> Prep
         tool: "web_action",
         arguments,
         timeout: 60,
-        snapshot_after: !options.no_snapshot,
         python_after: !options.no_python,
         output: None,
-        display: display_options(&options.display),
+        display: Value::Null,
     }
 }
 
 fn display_options(display: &SnapshotDisplay) -> Value {
     json!({"view":display.snapshot_view,"limit":display.limit,"offset":display.offset,
-        "filter":display.filter,"role":display.role})
+        "filter":display.filter,"role":display.role,"frame":display.frame,"root":display.root,
+        "snapshot":display.snapshot,"full":display.full,"max_chars":display.max_chars})
 }
 
 fn element_action(
@@ -345,6 +351,39 @@ fn save_screenshot(path: &Path, bytes: &[u8], data: &Value) -> Res<()> {
 
 pub fn prepare(sub: &BrowserSub, browser: Option<&str>) -> Res<Option<PreparedWeb>> {
     let mut prepared = match sub {
+        BrowserSub::Selector {
+            refs,
+            name,
+            locator_mode,
+            output,
+        } => {
+            nonempty(name, "元素名称")?;
+            if refs.iter().any(|r| !snapshot::valid_ref(r))
+                || refs.iter().collect::<std::collections::HashSet<_>>().len() != refs.len()
+            {
+                return Err(BackendError::new("BAD_INPUT", "需要当前快照中不重复的 ref"));
+            }
+            let path = output_path(&Some(output.clone()))?.expect("output required");
+            if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                return Err(BackendError::new(
+                    "BAD_INPUT",
+                    "元素采集输出必须是 .json 新文件",
+                ));
+            }
+            output_path(&Some(
+                path.with_extension("png").to_string_lossy().into_owned(),
+            ))?;
+            PreparedWeb {
+                command: "web.selector",
+                tool: "web_selector",
+                arguments: json!({
+                "refs":refs,"name":name,"locator_mode":locator_mode}),
+                timeout: 120,
+                python_after: false,
+                output: Some(path),
+                display: Value::Null,
+            }
+        }
         BrowserSub::Open { url, mode, options } => {
             let mut arguments =
                 json!({"url": normalize_url(url.as_deref().unwrap_or("about:blank"))?});
@@ -357,10 +396,9 @@ pub fn prepare(sub: &BrowserSub, browser: Option<&str>) -> Res<Option<PreparedWe
                 tool: "web_create",
                 arguments,
                 timeout: 120,
-                snapshot_after: !options.no_snapshot,
                 python_after: !options.no_python,
                 output: None,
-                display: display_options(&options.display),
+                display: Value::Null,
             }
         }
         BrowserSub::Active { options } => PreparedWeb {
@@ -368,17 +406,33 @@ pub fn prepare(sub: &BrowserSub, browser: Option<&str>) -> Res<Option<PreparedWe
             tool: "web_get_active",
             arguments: json!({}),
             timeout: 60,
-            snapshot_after: !options.no_snapshot,
             python_after: !options.no_python,
             output: None,
-            display: display_options(&options.display),
+            display: Value::Null,
         },
         BrowserSub::Snapshot { output, display } => PreparedWeb {
             command: "web.snapshot",
             tool: "web_snapshot",
-            arguments: json!({}),
+            arguments: {
+                if let Some(frame) = &display.frame {
+                    if !snapshot::valid_frame(frame) {
+                        return Err(BackendError::new(
+                            "BAD_INPUT",
+                            "--frame 必须是快照中的 iframe 编号，例如 f2",
+                        ));
+                    }
+                }
+                if let Some(root) = &display.root {
+                    if !snapshot::valid_ref(root) {
+                        return Err(BackendError::new(
+                            "BAD_INPUT",
+                            "--root 必须是快照中的元素编号，例如 e8 或 f2e8",
+                        ));
+                    }
+                }
+                json!({"snapshot_options":display_options(display)})
+            },
             timeout: 60,
-            snapshot_after: false,
             python_after: false,
             output: output_path(output)?,
             display: display_options(display),
@@ -392,7 +446,6 @@ pub fn prepare(sub: &BrowserSub, browser: Option<&str>) -> Res<Option<PreparedWe
             tool: "web_screenshot",
             arguments: json!({"format":image_format,"quality":quality}),
             timeout: 60,
-            snapshot_after: false,
             python_after: false,
             output: output_path(output)?,
             display: Value::Null,
@@ -402,7 +455,6 @@ pub fn prepare(sub: &BrowserSub, browser: Option<&str>) -> Res<Option<PreparedWe
             tool: "web_xpath",
             arguments: json!({"refs":refs}),
             timeout: 60,
-            snapshot_after: false,
             python_after: false,
             output: None,
             display: Value::Null,
@@ -488,13 +540,6 @@ pub fn prepare(sub: &BrowserSub, browser: Option<&str>) -> Res<Option<PreparedWe
             &WebOptions {
                 no_snapshot: true,
                 no_python: false,
-                display: SnapshotDisplay {
-                    snapshot_view: "tree".into(),
-                    limit: None,
-                    offset: 0,
-                    filter: None,
-                    role: None,
-                },
             },
         ),
         BrowserSub::Browser(..)
@@ -513,6 +558,43 @@ mod tests {
     use super::*;
     use crate::cli::grammar::{Cli, Group};
     use clap::Parser;
+
+    #[test]
+    fn selector_capture_has_explicit_modes_and_validates_before_browser_access() {
+        let output =
+            std::env::temp_dir().join(format!("selector-capture-test-{}.json", std::process::id()));
+        let out = output.to_str().unwrap();
+        let command = parse(&["selector", "e2", "--name", "创建预约", "--output", out]);
+        assert_eq!(command.arguments["locator_mode"], "regular");
+        assert!(!command.python_after);
+        assert_eq!(command.preview()["snapshot_after"], false);
+        assert!(!command.preview()["effects"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("activate-tab")));
+        let command = parse(&[
+            "selector",
+            "e2",
+            "e3",
+            "--name",
+            "预约组",
+            "--locator-mode",
+            "xpath",
+            "--output",
+            out,
+        ]);
+        assert_eq!(command.arguments["locator_mode"], "xpath");
+        for refs in [vec!["e2", "e2"], vec!["//button"], vec!["fXe2"]] {
+            let mut argv = vec!["xbot-cli", "web", "selector"];
+            argv.extend(refs);
+            argv.extend(["--name", "测试", "--output", out]);
+            let cli = Cli::try_parse_from(argv).unwrap();
+            let Some(Group::Browser { command, .. }) = cli.group else {
+                panic!()
+            };
+            assert!(prepare(&command, None).is_err());
+        }
+    }
 
     fn parse(args: &[&str]) -> PreparedWeb {
         let cli = Cli::try_parse_from(["xbot-cli", "web"].into_iter().chain(args.iter().copied()))
@@ -667,8 +749,16 @@ mod tests {
         let command = parse(&["click", "e4", "--name", "提交", "--no-snapshot"]);
         assert_eq!(command.preview()["arguments"], command.arguments);
         assert_eq!(command.preview()["snapshot_after"], false);
-        assert!(parse(&["click", "e4"]).snapshot_after);
-        assert!(!parse(&["close"]).snapshot_after);
+        for args in [
+            vec!["open", "example.com"],
+            vec!["active"],
+            vec!["click", "e4"],
+            vec!["fill", "e4", "value"],
+            vec!["reload"],
+            vec!["close"],
+        ] {
+            assert_eq!(parse(&args).preview()["snapshot_after"], false);
+        }
         assert!(!parse(&["click", "e4", "--no-python"]).python_after);
         assert!(parse(&["click", "e4", "--no-snapshot"]).python_after);
         let path = std::env::temp_dir()

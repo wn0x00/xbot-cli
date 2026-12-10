@@ -16,6 +16,7 @@ pub(crate) struct NamedPipe {
     pub(crate) file: std::fs::File,
     pub(crate) inbuf: Vec<u8>,
     pub(crate) deadline: Instant,
+    pub(crate) elevated: bool,
 }
 
 impl NamedPipe {
@@ -33,28 +34,46 @@ impl NamedPipe {
                         file,
                         inbuf: Vec::new(),
                         deadline,
+                        elevated: false,
                     });
                 }
-                Err(_) if started.elapsed() < connect_timeout => thread::sleep(
-                    Duration::from_millis(250)
-                        .min(connect_timeout.saturating_sub(started.elapsed())),
-                ),
                 Err(error) => {
-                    return Err(BackendError::new(
-                        "WEB_BRIDGE_UNAVAILABLE",
-                        format!("连接影刀 Chrome Bridge 命名管道失败: {path}: {error}"),
-                    )
-                    .with_hint("先打开带影刀扩展的 Chrome、Edge 或影刀浏览器"));
+                    if error.raw_os_error() == Some(5) && crate::web::elevation::enabled()? {
+                        return crate::web::elevation::connect(path, operation_timeout);
+                    }
+                    let transient = matches!(error.raw_os_error(), Some(2 | 3 | 231));
+                    let remaining = connect_timeout
+                        .min(operation_timeout)
+                        .saturating_sub(started.elapsed());
+                    if transient && !remaining.is_zero() {
+                        thread::sleep(Duration::from_millis(50).min(remaining));
+                        continue;
+                    }
+                    return Err(connection_error(path, error));
                 }
             }
         }
     }
 
     pub(crate) fn send(&mut self, method: &str, params: Value) -> Res<Value> {
-        self.write_frame(&json!({"method":method,"options":{},"params":params}))?;
+        self.send_options(method, params, json!({}))
+    }
+
+    pub(crate) fn send_options(
+        &mut self,
+        method: &str,
+        params: Value,
+        options: Value,
+    ) -> Res<Value> {
+        self.write_frame(&json!({"method":method,"options":options,"params":params}))?;
         loop {
             let remaining = self.deadline.saturating_duration_since(Instant::now());
             let message = self.read_frame(remaining.min(Duration::from_secs(30)))?;
+            if self.elevated {
+                if let Some(error) = crate::web::elevation::relay_error(&message) {
+                    return Err(error);
+                }
+            }
             if let Some(method) = message.get("method").and_then(Value::as_str) {
                 match method {
                     "BridgeGetInterfaceVersion" => {
@@ -93,7 +112,7 @@ impl NamedPipe {
         })
     }
 
-    fn read_frame(&mut self, timeout: Duration) -> Res<Value> {
+    pub(super) fn read_frame(&mut self, timeout: Duration) -> Res<Value> {
         let deadline = Instant::now() + timeout;
         loop {
             if self.inbuf.len() >= 4 {
@@ -122,7 +141,10 @@ impl NamedPipe {
                 );
             }
             if self.peek_available()? == 0 {
-                thread::sleep(Duration::from_millis(20));
+                thread::sleep(
+                    Duration::from_millis(5)
+                        .min(deadline.saturating_duration_since(Instant::now())),
+                );
                 continue;
             }
             let mut chunk = [0_u8; 8192];
@@ -155,6 +177,18 @@ impl NamedPipe {
         )?;
         Ok(available)
     }
+}
+
+fn connection_error(path: &str, error: std::io::Error) -> BackendError {
+    let (code, hint) = match error.raw_os_error() {
+        Some(231) => ("WEB_BRIDGE_BUSY", "管道存在，但当前没有可用连接实例；这不代表有流程正在运行。影刀 UIAutomation 后台服务可能持续持有连接。检查 shared_connection 中的共享通道结果；显式管道不会自动切换连接。本次未执行网页动作"),
+        Some(5) => ("WEB_BRIDGE_ACCESS_DENIED", "当前进程无权访问该浏览器管道；检查 CLI 与浏览器的运行用户和权限"),
+        _ => ("WEB_BRIDGE_UNAVAILABLE", "先打开带影刀扩展的目标浏览器并确认插件已连接"),
+    };
+    BackendError::new(code, format!("连接影刀浏览器管道失败: {path}: {error}"))
+        .with_hint(hint)
+        .with_data(json!({"pipe":path,"win32_error":error.raw_os_error(),"applied":false}))
+        .with_retryable(matches!(error.raw_os_error(), Some(2 | 3 | 231)))
 }
 
 pub(crate) fn response_content(message: Value) -> Res<Value> {
@@ -211,4 +245,35 @@ pub(crate) fn decode_payload(payload: &[u8]) -> Res<Value> {
         )
         .with_data(json!({"text":String::from_utf8_lossy(payload)}))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connection_errors_distinguish_busy_permissions_and_missing_pipe() {
+        for (win32, code, retryable) in [
+            (231, "WEB_BRIDGE_BUSY", true),
+            (5, "WEB_BRIDGE_ACCESS_DENIED", false),
+            (2, "WEB_BRIDGE_UNAVAILABLE", true),
+        ] {
+            let error =
+                connection_error("owned-test-pipe", std::io::Error::from_raw_os_error(win32));
+            assert_eq!(error.code, code);
+            assert_eq!(error.retryable, Some(retryable));
+            assert_eq!(error.data.as_ref().unwrap()["applied"], false);
+            assert_eq!(error.data.as_ref().unwrap()["win32_error"], win32);
+        }
+    }
+
+    #[test]
+    fn busy_error_does_not_assume_a_running_task_or_recommend_rebinding() {
+        let error = connection_error("owned-test-pipe", std::io::Error::from_raw_os_error(231));
+        let hint = error.hint.unwrap();
+        assert!(hint.contains("不代表有流程正在运行"));
+        assert!(hint.contains("UIAutomation"));
+        assert!(!hint.contains("等待当前自动化操作结束"));
+        assert!(!hint.contains("重新绑定当前页"));
+    }
 }

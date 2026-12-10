@@ -2,7 +2,17 @@
 
 目录：[诊断与兼容](#diagnosis) · [用途分析](#usage) · [单元素 helper](#single) · [集合 helper](#collection) · [验收](#acceptance) · [记录模板](#templates)。进入前先按 [维护流程](../skills/xbot-activity-fix/SKILL.md#元素故障分流) 核实失败接收对象属于 Web；连接、快照/ref 和 CLI 语法见 [操作参考](../skills/xbot-cli/references/operations.md#web)。
 
-## 先选适用路径
+## 普通 XPath 维护
+
+由 Agent 读取原调用，确认原本使用 find_by_xpath 还是 find_all_by_xpath，以及后续动作或遍历；不额外生成用途分类文件。先核对登录、权限、页面/记录和就绪条件，再显式调用 web snapshot，用当前真实 ref 执行 web xpath。一个 ref 生成单元素路径，多个样本 ref 生成集合路径；集合样本不证明全量覆盖。
+
+Agent 先用 `web snapshot` 读取默认 AccTree 概览和 iframe 目录，默认输出预算 10000 字符；按业务选择 `--frame fN` / `--root ref` 展开。`--snapshot-view acctree/tree/compact/table/jsonl` 切换 AccTree、连接线树形、紧凑层级、表格、JSON Lines，`raw` 查看后端原始文本；分页保留 `--snapshot ID`、范围、筛选和样式，按 next_offset 续读。折叠/截断不代表目标不存在，确有需要才 `--full`；`--max-chars` 可调输出预算。其他网页操作不返回快照；动作或文档/DOM 变化后重新采集，JSON 保留完整数据供程序处理。
+
+候选须在相同页面上下文只读验证：单个目标唯一且业务身份正确，集合按原消费核对成员/字段/过滤/分页和子定位。备份原文后最小修改、回读/静态检查，再从原入口验证业务效果。无匹配、多匹配或身份不明时继续调查；动作结果未知先对账，不换定位重放。完整 Agent 步骤见 [Web 维护流程](../skills/xbot-activity-fix/references/web-repair.md)。
+
+以下接口保留给已接入专用维护能力的工程，**普通 XPath 维护不需要 ROBULA+、data-contract-v1、用途回执或整套资产文件**。
+
+## 专用维护接口的适用路径
 
 | 当前条件 | 维护步骤与工具 |
 | --- | --- |

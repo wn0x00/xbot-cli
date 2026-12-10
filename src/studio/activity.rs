@@ -143,9 +143,11 @@ pub fn save() -> Res<CmdOut> {
     app::app_save()
 }
 
-pub fn sync() -> Res<CmdOut> {
+pub fn exit() -> Res<CmdOut> {
     current_activity_info()?;
-    app::app_sync()
+    let (mut data, _) = app::app_exit()?;
+    data["command"] = json!("activity.exit");
+    Ok((data, vec![]))
 }
 
 pub fn publish(activity_id: &str, log: Option<&str>) -> Res<CmdOut> {

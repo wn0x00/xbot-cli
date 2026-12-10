@@ -2,5 +2,5 @@
 # Codex 标准读取路径为 agents/openai.yaml；此处保留配置内容，不保证自动加载。
 interface:
   display_name: "xbot-cli 使用手册"
-  short_description: "查询 CLI 功能与命令、输出契约和客户端兼容，指导同步及关闭设计器"
+  short_description: "查询 CLI 命令与路径、输出契约和客户端兼容，指导应用及 Web/Windows 操作"
   default_prompt: "使用 $xbot-cli 查询并完成本次 CLI 操作，先确认现场命令、参数与结果契约。"

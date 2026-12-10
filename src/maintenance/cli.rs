@@ -21,6 +21,9 @@ pub(crate) struct Maintenance {
 
 #[derive(Subcommand)]
 pub(crate) enum MaintenanceSub {
+    /// 元素库：合并定位和截图；已打开的工程自动保存并 reload
+    #[command(subcommand)]
+    Selector(SelectorSub),
     /// 只读核对指令元数据、公开注册及保存重开漂移
     #[command(subcommand)]
     Metadata(MetadataSub),
@@ -38,6 +41,27 @@ pub(crate) enum MaintenanceSub {
         resource: Resource,
         #[arg(long)]
         out: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum SelectorSub {
+    /// 新增元素，或按 ID 只更新定位和截图；保留已有名称、分组及未知字段
+    Import {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        app_dir: PathBuf,
+        #[arg(long)]
+        app_id: String,
+        /// 新增时指定已有 Web 分组 ID
+        #[arg(long, required_unless_present = "id", conflicts_with = "id")]
+        group: Option<String>,
+        /// 更新已有元素 ID；采集名称必须与原名称一致
+        #[arg(long)]
+        id: Option<String>,
+        #[command(flatten)]
+        output: Output,
     },
 }
 

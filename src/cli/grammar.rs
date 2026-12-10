@@ -10,13 +10,13 @@ pub(crate) const MAX_TIMEOUT_SECS: u64 = 86_400;
     version,
     disable_help_subcommand = true,
     about = "影刀 RPA CLI：应用与指令集开发维护、流程运行和 Web/Windows 自动化",
-    long_about = "面向 AI Agent 的影刀（ShadowBot）RPA 命令行工具。\n支持应用与指令集开发维护、流程运行、Web/Windows 自动化，提供 JSON 输出、help/schema 和离线指南。\n内置 xbot-cli、xbot-activity-dev、xbot-activity-fix 三份 Skill，分别负责 CLI 用法、指令开发和指令维护。",
+    long_about = "面向 AI Agent 的影刀（ShadowBot）RPA 命令行工具。\n支持应用与指令集开发维护、流程运行、Web/Windows 自动化，提供 JSON 输出和离线 help/schema。\n内置 xbot-cli、xbot-activity-dev、xbot-activity-fix 三份 Skill，分别负责 CLI 用法、指令开发和指令维护。",
     after_help = "示例:\n  xbot-cli info\n  xbot-cli app open <app-id>\n  xbot-cli flow verify <flow-id>\n  xbot-cli schema flow verify\n  xbot-cli install --skills --json"
 )]
 pub(crate) struct Cli {
     #[command(subcommand)]
     pub group: Option<Group>,
-    /// 结果格式:auto=终端文本/管道JSON,text=文本,json=紧凑JSON,pretty=缩进JSON
+    /// 结果格式:auto=终端文本/管道JSON（snapshot 始终文本）,text=文本,json=紧凑JSON,pretty=缩进JSON
     #[arg(long, global = true, value_parser = ["auto", "text", "json", "pretty"], default_value = "auto")]
     pub format: String,
     /// 强制输出 JSON,等价于 --format json
@@ -35,10 +35,10 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Group {
-    /// 创建、打开、保存、同步和发布应用
+    /// 创建、打开、保存、退出编辑器和发布应用
     #[command(subcommand)]
     App(AppSub),
-    /// 查询、打开、保存、同步和发布我开发的指令
+    /// 查询、打开、保存、退出编辑器和发布我开发的指令
     #[command(subcommand)]
     Activity(ActivitySub),
     /// 读取、编辑、检查与运行应用/指令的流程
@@ -52,6 +52,8 @@ pub(crate) enum Group {
     Task(TaskSub),
     /// CLI 内置的元数据检查、定位维护及模板/应用模块导出
     Maintain(crate::maintenance::cli::Maintenance),
+    /// 当前打开应用的元素库：新增、修改、删除及按分组搜索
+    Selector(crate::selector::Selector),
     /// 网页操作:打开、快照、点击、填写与导航
     #[command(name = "web", visible_alias = "browser")]
     Browser {
@@ -219,7 +221,28 @@ pub(crate) enum Win32Sub {
         max_nodes: u32,
         #[arg(long, default_value_t = 12, value_parser = clap::value_parser!(u32).range(0..=64))]
         max_depth: u32,
+        /// 元素展示：acctree 无障碍树（默认）、tree 连接线树形、compact 紧凑层级、table 表格、jsonl 逐行 JSON
+        #[arg(long, value_parser = ["acctree", "tree", "compact", "table", "jsonl"], default_value = "acctree")]
+        snapshot_view: String,
         /// 整个提供器子进程的时间上限,包含启动和导入
+        #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..=60))]
+        timeout: u64,
+    },
+    /// 截取指定窗口（含边框）；不激活或还原窗口
+    Screenshot {
+        #[arg(long)]
+        hwnd: String,
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        pid: u32,
+        /// 保存截图的新文件路径；不覆盖已有文件
+        #[arg(long, visible_alias = "filename")]
+        output: Option<String>,
+        #[arg(long = "image-format", value_parser = ["png", "jpeg"], default_value = "png")]
+        image_format: String,
+        /// JPEG 质量 0-100，仅 JPEG 格式可用
+        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100))]
+        quality: Option<u8>,
+        /// 包含子进程启动、截图和编码的时间上限
         #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..=60))]
         timeout: u64,
     },
@@ -337,11 +360,11 @@ pub(crate) enum AppSub {
     Current,
     /// 保存、编译并静态检查
     Save,
-    /// 同步当前应用到云端并关闭编辑器
+    /// 退出编辑器返回主页面
     #[command(
-        long_about = "同步当前应用到云端并关闭 Studio 编辑器。\n\n调用影刀原生命令 shadowbot.shell-cli.exe studio current sync；不发布应用。\n需要当前应用处于编辑模式，可用 --expect-app <app-id> 锁定目标。\n结果分别保留 synced、studio_closed、uploaded 和原生 response；关闭编辑器不能单独证明同步成功。"
+        long_about = "退出编辑器返回主页面。\n需要当前应用处于编辑模式，可用 --expect-app <app-id> 锁定目标。"
     )]
-    Sync,
+    Exit,
     /// 发布并轮询版本确认(需 --yes)
     Publish {
         app_id: String,
@@ -428,8 +451,11 @@ pub(crate) enum ActivitySub {
     Current,
     /// 保存、编译并静态检查当前指令
     Save,
-    /// 同步当前指令到云端并关闭编辑器
-    Sync,
+    /// 退出编辑器返回主页面
+    #[command(
+        long_about = "退出编辑器返回主页面。\n需要当前指令处于编辑模式，可用 --expect-app <activity-id> 锁定目标。"
+    )]
+    Exit,
     /// 发布指令并轮询版本确认(需 --yes)
     Publish {
         activity_id: String,
@@ -633,10 +659,25 @@ pub(crate) enum VisualSub {
 
 #[derive(Args)]
 pub(crate) struct SnapshotDisplay {
-    /// 快照显示样式：完整元素树或原始 ARIA 树；JSON 始终保留完整证据
-    #[arg(long, value_parser = ["tree", "raw"], default_value = "tree")]
+    /// 展示样式：acctree 无障碍树（默认）、tree 连接线树形、compact 紧凑层级、table 表格、jsonl 逐行 JSON、raw 原文本
+    #[arg(long, value_parser = ["acctree", "tree", "compact", "table", "jsonl", "raw"], default_value = "acctree")]
     pub snapshot_view: String,
-    /// 显式限制树的显示行数；默认完整显示，不截断
+    /// 展开最近快照中的指定 iframe，例如 f2；不重新采集
+    #[arg(long)]
+    pub frame: Option<String>,
+    /// 展开最近快照中指定元素的子树，例如 f2e8；不重新采集
+    #[arg(long)]
+    pub root: Option<String>,
+    /// 复用指定快照版本；过期或文档变化时报错，不自动换成新快照
+    #[arg(long)]
+    pub snapshot: Option<String>,
+    /// 完整展开所选范围，并取消默认文本截断和字符预算
+    #[arg(long)]
+    pub full: bool,
+    /// 文本输出字符预算，默认 10000；JSON 保留完整数据
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1024..=1_000_000))]
+    pub max_chars: Option<u32>,
+    /// 限制显示的元素/框架行数；分页复用最近快照
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
     pub limit: Option<u32>,
     #[arg(long, default_value_t = 0)]
@@ -651,14 +692,12 @@ pub(crate) struct SnapshotDisplay {
 
 #[derive(Args)]
 pub(crate) struct WebOptions {
-    /// 操作成功后不获取页面快照
-    #[arg(long)]
+    /// 兼容旧参数；操作现在始终不获取页面快照
+    #[arg(long, hide = true)]
     pub no_snapshot: bool,
     /// 不附加影刀 Python 代码
     #[arg(long)]
     pub no_python: bool,
-    #[command(flatten)]
-    pub display: SnapshotDisplay,
 }
 
 #[derive(Args)]
@@ -672,10 +711,24 @@ pub(crate) struct WebElement {
 
 #[derive(Subcommand)]
 pub(crate) enum BrowserSub {
+    /// 后台采集元素库配置与红框截图；直接入库用 selector create/update
+    Selector {
+        /// 单个 ref 采集单元素，多个 ref 采集相似元素组（同一文档）
+        #[arg(required = true, num_args = 1..=20)]
+        refs: Vec<String>,
+        #[arg(long)]
+        name: String,
+        /// regular 保留常规节点；xpath 另启用 XPath 分段定位
+        #[arg(long, value_parser = ["regular", "xpath"], default_value = "regular")]
+        locator_mode: String,
+        /// 新 JSON 文件；旁边同时保存同名 PNG 截图
+        #[arg(long)]
+        output: String,
+    },
     /// 查询本机影刀浏览器插件和自定义浏览器注册信息
     #[command(subcommand)]
     Browser(BrowserInventorySub),
-    /// 打开 URL 并建立浏览器上下文;缺省打开 about:blank
+    /// 打开 URL，必要时启动浏览器并观察页面信息；缺省 about:blank
     Open {
         url: Option<String>,
         /// 兼容参数；推荐所有网页命令统一使用 --browser
@@ -690,7 +743,7 @@ pub(crate) enum BrowserSub {
         #[command(flatten)]
         options: WebOptions,
     },
-    /// 获取带元素编号的页面快照，可保存到文件
+    /// 获取页面概览与 iframe 目录；按需展开或显式全量，可保存原始快照
     Snapshot {
         #[arg(long, visible_alias = "filename")]
         output: Option<String>,

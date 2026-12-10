@@ -2,6 +2,7 @@
 
 pub(crate) mod actions;
 pub(crate) mod activation;
+pub(crate) mod screenshot;
 pub(crate) mod session;
 pub(crate) mod snapshot;
 pub(crate) mod wework;
@@ -57,11 +58,14 @@ pub fn execute(sub: Win32Sub) -> Res<CmdOut> {
             pid,
             max_nodes,
             max_depth,
+            snapshot_view,
             timeout,
-        } => Ok((
-            snapshot(&hwnd, pid, max_nodes, max_depth, timeout, None)?,
-            vec![],
-        )),
+        } => {
+            let mut data = snapshot(&hwnd, pid, max_nodes, max_depth, timeout, None)?;
+            data["snapshot_display"] = serde_json::json!({"view":snapshot_view});
+            Ok((data, vec![]))
+        }
+        Win32Sub::Screenshot { .. } => crate::win32::screenshot::prepare(sub)?.execute(),
         action => crate::win32::actions::prepare(action)?.execute(),
     }
 }

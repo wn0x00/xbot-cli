@@ -7,6 +7,8 @@
 | 需求 | CLI 路径与边界 |
 | --- | --- |
 | 当前窗口观察和一次明确操作 | win32，使用当前 snapshot_id/ref；查 [操作参考](../../xbot-cli/references/operations.md#windows) |
+| 窗口截图取证 | win32 screenshot --hwnd/--pid --output；不依赖 UIA，不自动激活/还原；图片不能代替控件身份或快照 |
+| 既有 sky.window2 观察转换或脱敏 | maintain windows normalize/capture/redact；先规范化，再按已确认索引采集身份，索引不是长期定位依据 |
 | 已有 sky.window2 规范化快照及原资产 | maintain windows query/repair，离线解析或追加兼容提议，零动作 |
 | 可信 UIA 单控件身份的实时核对 | maintain windows uia；实际执行解释器需 uiautomation==2.0.29，默认只读 query |
 | 应用内复用同一 UIA 实现 | maintain export uia-module，按开发契约接入原入口并验收 |
@@ -29,7 +31,7 @@ CLI snapshot、sky.window2 和 uiautomation 资产格式不同，不能互换。
 
 ## 应用接入
 
-从 CLI 导出应用模块，按 [开发契约](../../xbot-activity-dev/SKILL.md#codeflow) 接入同一正式实现；保留唯一 main、真实 In/Out 与原 args 回填。用受支持 CLI 写入回读，不热改打开应用目录，不为测试擅改原模块开关/名称/分组。
+从 CLI 导出应用模块，按 [开发契约](../../xbot-activity-dev/SKILL.md#codeflow) 接入同一正式实现；保留指令模块的业务函数 → test/test_* → main 结构、环境判断与开发测试 exit()、真实 In/Out 与原 args 回填。用受支持 CLI 写入回读，不热改打开应用目录，不为测试擅改原模块开关/名称/分组。
 
 VisualFlow 按真实 process.run 契约调用该 CodeFlow；子流程参数变化后回读调用块及输出消费。从原入口验收，另写实现或手工 UI 成功不能替代。
 

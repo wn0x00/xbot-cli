@@ -11,15 +11,19 @@ use crate::web::pipe::NamedPipe;
 use crate::web::pipe::{decode_payload, encode_frame, response_content, MAX_FRAME_SIZE};
 
 mod pipes;
-use pipes::{assert_pipe_target, normalize_pipe_path, pipe_family, resolve_pipe, BridgePipeInfo};
+mod selector;
+mod shared;
+use pipes::{assert_pipe_target, normalize_pipe_path, pipe_family, resolve_pipes, BridgePipeInfo};
 #[cfg(test)]
 use pipes::{bridge_priority, ALT_BROWSER_BRIDGE_PREFIX, CHROME_BRIDGE_PREFIX};
+use shared::Connection;
 
 const ENGINE_CORE: &str = include_str!("assets/01-uiaDispatcher.core.js");
 const ENGINE_PAGE: &str = include_str!("assets/02-uiaDispatcher.selector-engine.js");
 const PW_ARIA: &str = include_str!("assets/pw-aria.js");
 const PYTHON_LOCATOR: &str = include_str!("assets/python-locator.js");
 const PREVIEW_SNAPSHOT: &str = include_str!("assets/preview-snapshot.js");
+const OPEN_PAGE: &str = include_str!("assets/open-page.js");
 
 pub fn tools() -> Vec<Value> {
     [
@@ -28,6 +32,7 @@ pub fn tools() -> Vec<Value> {
         ("web_snapshot", "Return an ARIA snapshot through Chrome Bridge"),
         ("web_screenshot", "Capture the visible tab area through Chrome Bridge"),
         ("web_xpath", "Generate DOM XPath or unverified ShadowBot context XPath candidates"),
+        ("web_selector", "Capture regular/XPath element library nodes and a temporary red-border screenshot"),
         ("web_action", "Navigate or interact through Chrome Bridge"),
         ("web_evaluate_playwright", "Evaluate read-only JavaScript through Chrome Bridge"),
     ]
@@ -43,7 +48,7 @@ pub fn call(tool: &str, args: Value, timeout_secs: u64) -> Res<Value> {
     match tool {
         "web_create" => {
             let url = required_string(&args, "url")?;
-            open(url, request_browser(&args)?.as_deref(), false, timeout)
+            open(url, request_browser(&args)?.as_deref(), timeout)
         }
         "web_get_active" => with_provider(request_browser(&args)?.as_deref(), timeout, |provider| {
             let tab_id = provider.active_tab()?;
@@ -61,6 +66,11 @@ pub fn call(tool: &str, args: Value, timeout_secs: u64) -> Res<Value> {
             if args.get("pipe").and_then(Value::as_str).is_some_and(|p| p != provider.pipe_info.path) {
                 return Err(BackendError::new("WEB_CONTEXT_CHANGED","Browser pipe changed after action; snapshot not taken"));
             }
+            let options = &args["snapshot_options"];
+            if options["frame"].is_string() || options["root"].is_string()
+                || options["snapshot"].is_string() || options["offset"].as_u64().unwrap_or(0) > 0 {
+                return provider.cached_snapshot(tab_id, options);
+            }
             let context = provider.verified_context(tab_id, None);
             let mut data = json!({"success":true,"backend":"chrome-bridge","browser_context":context});
             provider.observe(tab_id, "", true, &mut data)?;
@@ -73,11 +83,19 @@ pub fn call(tool: &str, args: Value, timeout_secs: u64) -> Res<Value> {
             data["tree"] = snapshot["tree"].clone();
             data["document_id"] = snapshot["document_id"].clone();
             data.as_object_mut().unwrap().remove("snapshot");
+            let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default().as_nanos();
+            data["snapshot_id"] = json!(format!("web-{timestamp}-{}", std::process::id()));
+            data["snapshot_cached"] = json!(false);
+            if let Err(error) = crate::web::session::save_snapshot(&provider.pipe_info.path, tab_id, provider.browser.as_deref(), &data) {
+                data["snapshot_cache_warning"] = json!(format!("无法保存快照供展开/分页使用: {error}"));
+            }
             Ok(data)
         }),
         "web_screenshot" => screenshot(&args, timeout),
         "web_action" => action(args, timeout),
         "web_xpath" => xpath_candidates(&args, timeout),
+        "web_selector" => selector::capture(&args, timeout),
         "web_evaluate_playwright" => evaluate_page(&args, timeout),
         _ => Err(BackendError::new(
             "MCP_TOOL_UNKNOWN",
@@ -87,7 +105,7 @@ pub fn call(tool: &str, args: Value, timeout_secs: u64) -> Res<Value> {
     }
 }
 
-fn open(url: &str, mode: Option<&str>, snapshot: bool, timeout: Duration) -> Res<Value> {
+fn open(url: &str, mode: Option<&str>, timeout: Duration) -> Res<Value> {
     let (mut provider, target) = Provider::connect_for_open(mode, timeout)?;
     let tab_id = match provider.create(url) {
         Ok(tab) => tab,
@@ -97,6 +115,8 @@ fn open(url: &str, mode: Option<&str>, snapshot: bool, timeout: Duration) -> Res
                 Some(target) if !explicit_pipe() => {
                     let (restarted, tab) = reopen_after_browser_start(url, &target, timeout)?;
                     provider = restarted;
+                    // Recovery must retain the caller's original session scope.
+                    provider.browser = mode.map(str::to_owned);
                     tab
                 }
                 _ => return Err(no_window_error(error, None, false)),
@@ -111,7 +131,7 @@ fn open(url: &str, mode: Option<&str>, snapshot: bool, timeout: Duration) -> Res
         "url": url,
         "browser_context": context,
     });
-    if let Err(error) = provider.observe(tab_id, url, snapshot, &mut data) {
+    if let Err(error) = provider.observe(tab_id, url, false, &mut data) {
         data["warning"] = observation_warning(error);
     }
     provider.remember(tab_id, None, &mut data);
@@ -300,6 +320,11 @@ fn action(args: Value, timeout: Duration) -> Res<Value> {
             } else {
                 Value::Null
             };
+            crate::web::session::clear_snapshot(
+                &provider.pipe_info.path,
+                tab_id,
+                provider.browser.as_deref(),
+            );
             let result = match (target, method) {
                 ("page", "goto") => {
                     let url = argument_string(&values, 0, "url")?;
@@ -667,7 +692,7 @@ fn argument_string<'a>(args: &'a [Value], index: usize, field: &str) -> Res<&'a 
 }
 
 struct Provider {
-    pipe: NamedPipe,
+    pipe: Connection,
     pipe_info: BridgePipeInfo,
     extension_version: Value,
     attached_targets: HashSet<String>,
@@ -690,11 +715,88 @@ impl FrameContext {
 }
 
 impl Provider {
+    fn cached_snapshot(&mut self, tab: i64, options: &Value) -> Res<Value> {
+        let mut data =
+            crate::web::session::load_snapshot(&self.pipe_info.path, tab, self.browser.as_deref())?;
+        let stale = || {
+            BackendError::new(
+                "WEB_SNAPSHOT_STALE",
+                "快照版本或页面文档已变化，不能继续展开旧快照",
+            )
+            .with_hint("运行 xbot-cli web snapshot 重新采集；不会自动换用另一份快照或执行元素动作")
+        };
+        if options["snapshot"]
+            .as_str()
+            .is_some_and(|id| data["snapshot_id"] != id)
+        {
+            return Err(stale());
+        }
+        let actual = self.evaluate(tab, "window.__xbotPreviewDocumentId||null".into())?;
+        if actual.is_null() || actual != data["document_id"] {
+            return Err(stale());
+        }
+        crate::web::snapshot::validate_selection(&data, options)?;
+        let selected_frame = options["frame"].as_str().or_else(|| {
+            options["root"].as_str().and_then(|root| {
+                root.split_once('e')
+                    .map(|(frame, _)| frame)
+                    .filter(|s| !s.is_empty())
+            })
+        });
+        let all_frames =
+            options["full"] == true || options["filter"].is_string() || options["role"].is_string();
+        let mut check = Vec::new();
+        for frame in data["frames"].as_array().into_iter().flatten() {
+            if all_frames && crate::web::snapshot::frame_in_scope(&data, options, frame)
+                || selected_frame == frame["prefix"].as_str()
+            {
+                check.push(frame.clone());
+                // Validate every ancestor document of the requested frame as well.
+                let mut parent = frame["parent_id"].clone();
+                for _ in 0..32 {
+                    let Some(ancestor) = data["frames"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find(|f| f["frame_id"] == parent)
+                    else {
+                        break;
+                    };
+                    check.push(ancestor.clone());
+                    parent = ancestor["parent_id"].clone();
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        for frame in check {
+            let prefix = frame["prefix"].as_str().ok_or_else(stale)?;
+            if !seen.insert(prefix.to_owned()) {
+                continue;
+            }
+            let (_, _, current) = self
+                .ref_context(tab, &format!("{prefix}e0"))
+                .map_err(|_| stale())?;
+            if current["document_id"] != frame["document_id"] {
+                return Err(stale());
+            }
+        }
+        if let Some(root) = options["root"].as_str() {
+            self.validate_ref(tab, root).map_err(|_| stale())?;
+        }
+        data["snapshot_cached"] = json!(true);
+        Ok(data)
+    }
+
     fn connect_bound(browser: Option<&str>, timeout: Duration) -> Res<Self> {
         let target = browser.map(browser::target).transpose()?;
         match crate::web::session::load(target.as_ref().map(|t| t.id.as_str()))? {
-            Some(binding) => Self::connect_target_path(&binding.pipe, target, timeout).map_err(|e| e.with_hint(
-                "绑定的浏览器已断开；请运行 web active 或 web open 重新绑定，不会自动切换其他浏览器")),
+            Some(binding) => Self::connect_target_path(&binding.pipe, target, Some(binding.tab_id), timeout).map_err(|e| {
+                if e.code == "WEB_BRIDGE_UNAVAILABLE" {
+                    e.with_hint("绑定的浏览器已断开；请运行 web active 或 web open 重新绑定，不会自动切换其他浏览器")
+                } else {
+                    e
+                }
+            }),
             None => Self::connect_target(target, timeout),
         }
     }
@@ -778,6 +880,23 @@ impl Provider {
     ) -> Res<(Self, Option<BrowserTarget>)> {
         let target = mode.map(browser::target).transpose()?;
         let explicit_pipe = explicit_pipe();
+        if target.is_none() && !explicit_pipe {
+            match Self::connect_target(None, timeout) {
+                Ok(provider) => return Ok((provider, None)),
+                Err(error) if error.code == "WEB_BRIDGE_UNAVAILABLE" => {}
+                Err(error) => return Err(error),
+            }
+            let target = browser::default_target()?;
+            let mut provider = connect_or_start(
+                &target,
+                Duration::from_secs(20).min(timeout),
+                || Self::connect_target(Some(target.clone()), timeout),
+                || target.start_if_needed(),
+            )?;
+            // An automatic choice must retain the caller's unscoped session binding.
+            provider.browser = None;
+            return Ok((provider, Some(target)));
+        }
         match target {
             Some(target) if target.id != "cef" && !explicit_pipe => {
                 let launched_target = target.clone();
@@ -796,17 +915,112 @@ impl Provider {
     }
 
     fn connect_target(target: Option<BrowserTarget>, timeout: Duration) -> Res<Self> {
-        let pipe_info = resolve_pipe(target.as_ref())?;
-        Self::connect_info(pipe_info, target.map(|t| t.id), timeout)
+        let candidates = resolve_pipes(target.as_ref())?;
+        let started = Instant::now();
+        let connect_timeout = Duration::from_secs(8).min(timeout);
+        let mut shared_tried = false;
+        let mut shared_failure = None;
+        loop {
+            let mut last_error = None;
+            let mut attempts = Vec::new();
+            for pipe_info in &candidates {
+                let remaining = timeout.saturating_sub(started.elapsed());
+                match NamedPipe::connect(&pipe_info.path, Duration::ZERO, remaining) {
+                    Ok(pipe) => {
+                        return Self::from_pipe(
+                            Connection::Direct(pipe),
+                            pipe_info.clone(),
+                            target.map(|t| t.id),
+                        )
+                    }
+                    Err(error)
+                        if matches!(
+                            error.code.as_str(),
+                            "WEB_BRIDGE_BUSY" | "WEB_BRIDGE_UNAVAILABLE"
+                        ) =>
+                    {
+                        attempts.push(json!({
+                            "pipe":pipe_info.path,"code":error.code,
+                            "win32_error":error.data.as_ref().and_then(|d| d.get("win32_error"))
+                        }));
+                        // A legacy alias can accept a connection while the native
+                        // client owns the dedicated pipe, then never answer its
+                        // handshake. Negotiate sharing before trying that alias.
+                        if error.code == "WEB_BRIDGE_BUSY" && !shared_tried {
+                            shared_tried = true;
+                            match shared::connect(
+                                pipe_info,
+                                None,
+                                timeout.saturating_sub(started.elapsed()),
+                            ) {
+                                Ok(Some(pipe)) => {
+                                    return Self::from_pipe(
+                                        pipe,
+                                        pipe_info.clone(),
+                                        target.map(|t| t.id),
+                                    )
+                                }
+                                Ok(None) => {}
+                                Err(failure) => {
+                                    if failure.code.starts_with("WEB_ELEVATION_")
+                                        || matches!(
+                                            failure.code.as_str(),
+                                            "BAD_INPUT"
+                                                | "WEB_UIA_ACCESS_DENIED"
+                                                | "WEB_UIA_PROFILE_AMBIGUOUS"
+                                                | "WEB_CONTEXT_CHANGED"
+                                        )
+                                    {
+                                        return Err(failure);
+                                    }
+                                    shared_failure = Some(
+                                        json!({"code":failure.code,"message":failure.message,"hint":failure.hint,"data":failure.data}),
+                                    );
+                                }
+                            }
+                        }
+                        if last_error.as_ref().is_none_or(|previous: &BackendError| {
+                            previous.code != "WEB_BRIDGE_BUSY" && error.code == "WEB_BRIDGE_BUSY"
+                        }) {
+                            last_error = Some(error);
+                        }
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            let mut error = last_error.expect("at least one discovered pipe");
+            if started.elapsed() >= connect_timeout {
+                let data = error.data.get_or_insert_with(|| json!({}));
+                data["connection_attempts"] = json!(attempts);
+                data["waited_ms"] = json!(started.elapsed().as_millis() as u64);
+                if let Some(failure) = shared_failure {
+                    data["shared_connection"] = failure;
+                }
+                return Err(error);
+            }
+            thread::sleep(
+                Duration::from_millis(50).min(connect_timeout.saturating_sub(started.elapsed())),
+            );
+        }
     }
 
     fn connect_path(path: &str, browser: Option<&str>, timeout: Duration) -> Res<Self> {
-        Self::connect_target_path(path, browser.map(browser::target).transpose()?, timeout)
+        let binding = crate::web::session::load(browser)?;
+        let bound_tab = binding
+            .filter(|b| b.pipe == normalize_pipe_path(path))
+            .map(|b| b.tab_id);
+        Self::connect_target_path(
+            path,
+            browser.map(browser::target).transpose()?,
+            bound_tab,
+            timeout,
+        )
     }
 
     fn connect_target_path(
         path: &str,
         target: Option<BrowserTarget>,
+        bound_tab: Option<i64>,
         timeout: Duration,
     ) -> Res<Self> {
         let path = normalize_pipe_path(path);
@@ -822,6 +1036,7 @@ impl Provider {
                 multi_profile: false,
             },
             target.map(|t| t.id),
+            bound_tab,
             timeout,
         )
     }
@@ -829,14 +1044,66 @@ impl Provider {
     fn connect_info(
         pipe_info: BridgePipeInfo,
         browser: Option<String>,
+        bound_tab: Option<i64>,
         timeout: Duration,
     ) -> Res<Self> {
+        let started = Instant::now();
+        let mut shared_failure = None;
+        match NamedPipe::connect(&pipe_info.path, Duration::ZERO, timeout) {
+            Ok(pipe) => return Self::from_pipe(Connection::Direct(pipe), pipe_info, browser),
+            Err(error) if error.code == "WEB_BRIDGE_BUSY" => {
+                match shared::connect(
+                    &pipe_info,
+                    bound_tab,
+                    timeout.saturating_sub(started.elapsed()),
+                ) {
+                    Ok(Some(pipe)) => return Self::from_pipe(pipe, pipe_info, browser),
+                    Ok(None) => {}
+                    Err(failure) => {
+                        if failure.code.starts_with("WEB_ELEVATION_")
+                            || matches!(
+                                failure.code.as_str(),
+                                "BAD_INPUT"
+                                    | "WEB_UIA_ACCESS_DENIED"
+                                    | "WEB_UIA_PROFILE_AMBIGUOUS"
+                                    | "WEB_CONTEXT_CHANGED"
+                            )
+                        {
+                            return Err(failure);
+                        }
+                        shared_failure = Some(
+                            json!({"code":failure.code,"message":failure.message,"hint":failure.hint,"data":failure.data}),
+                        );
+                    }
+                }
+            }
+            Err(error) if error.code == "WEB_BRIDGE_UNAVAILABLE" => {}
+            Err(error) => return Err(error),
+        }
+        let remaining = timeout.saturating_sub(started.elapsed());
+        let pipe = NamedPipe::connect(
+            &pipe_info.path,
+            Duration::from_secs(8)
+                .saturating_sub(started.elapsed())
+                .min(remaining),
+            remaining,
+        )
+        .map_err(|mut error| {
+            if let Some(failure) = shared_failure {
+                error.data.get_or_insert_with(|| json!({}))["shared_connection"] = failure;
+            }
+            error
+        })?;
+        Self::from_pipe(Connection::Direct(pipe), pipe_info, browser)
+    }
+
+    fn from_pipe(
+        pipe: Connection,
+        pipe_info: BridgePipeInfo,
+        browser: Option<String>,
+    ) -> Res<Self> {
         let mut provider = Self {
-            pipe: NamedPipe::connect(
-                &pipe_info.path,
-                Duration::from_secs(8).min(timeout),
-                timeout,
-            )?,
+            pipe,
             pipe_info,
             extension_version: Value::Null,
             attached_targets: HashSet::new(),
@@ -860,6 +1127,8 @@ impl Provider {
             "tab_id": tab_id,
             "pipe": self.pipe_info.path,
             "pipe_family": self.pipe_info.family,
+            "transport": self.pipe.transport(),
+            "elevated": self.pipe.elevated(),
             "extension_version": self.extension_version,
         })
     }
@@ -875,17 +1144,42 @@ impl Provider {
             return context;
         }
         // Pipe family is transport metadata, not evidence of browser product.
-        if let Ok(info) = self.evaluate(tab_id, "JSON.stringify({ua:navigator.userAgent,brands:navigator.userAgentData?navigator.userAgentData.brands:[]})".into()) {
-            if let Some(info) = info.as_str().and_then(|s| serde_json::from_str::<Value>(s).ok()) {
+        let script = "JSON.stringify({ua:navigator.userAgent,brands:navigator.userAgentData?navigator.userAgentData.brands:[]})";
+        let embedded = self.pipe_info.family == "shadowbot.browser.bridge";
+        // CEF keeps its original page protocol; other browsers can identify the
+        // extension without attaching a debugger to a newly created document.
+        let info = if embedded {
+            self.evaluate(tab_id, script.into())
+        } else {
+            self.pipe.send(
+                "chrome.executeJavaScriptInBackground",
+                json!({
+                    "code":format!("function(){{return {script};}}")
+                }),
+            )
+        };
+        if let Ok(info) = info {
+            if let Some(info) = info
+                .as_str()
+                .and_then(|s| serde_json::from_str::<Value>(s).ok())
+            {
                 let ua = info["ua"].as_str().unwrap_or("");
                 let brands = info["brands"].to_string();
-                let detected = if ua.contains("Edg/") { Some(("edge", "Microsoft Edge")) }
-                    else if brands.contains("Google Chrome") { Some(("chrome", "Google Chrome")) }
-                    else { None };
+                let detected = if ua.contains("Edg/") {
+                    Some(("edge", "Microsoft Edge"))
+                } else if brands.contains("Google Chrome") {
+                    Some(("chrome", "Google Chrome"))
+                } else {
+                    None
+                };
                 if let Some((sdk, product)) = detected {
                     context["sdk_mode"] = json!(sdk);
                     context["product_name"] = json!(product);
-                    context["mode_source"] = json!("navigator.userAgent/userAgentData");
+                    context["mode_source"] = json!(if embedded {
+                        "navigator.userAgent/userAgentData"
+                    } else {
+                        "extension.navigator.userAgent/userAgentData"
+                    });
                 }
             }
         }
@@ -920,12 +1214,24 @@ impl Provider {
     }
 
     fn create(&mut self, url: &str) -> Res<i64> {
-        self.pipe
-            .send("chrome.create", json!({"url":url}))?
-            .as_i64()
-            .ok_or_else(|| {
-                BackendError::new("WEB_BRIDGE_BAD_RESPONSE", "chrome.create 未返回有效 tabId")
-            })
+        let tab_id = if self.browser.as_deref() == Some("cef")
+            || self.pipe_info.family == "shadowbot.browser.bridge"
+        {
+            // The embedded browser retains chrome.create and its upstream recovery.
+            self.pipe.send("chrome.create", json!({"url":url}))?
+        } else {
+            let tab = self.pipe.send(
+                "chrome.executeJavaScriptInBackground",
+                json!({"code":format!("function(){{return ({OPEN_PAGE})({});}}", js_string(url))}),
+            )?;
+            tab["id"].clone()
+        };
+        tab_id.as_i64().filter(|id| *id > 0).ok_or_else(|| {
+            BackendError::new(
+                "WEB_BRIDGE_BAD_RESPONSE",
+                "打开页面未返回有效 tabId；不要重复打开",
+            )
+        })
     }
 
     fn active_tab(&mut self) -> Res<i64> {
@@ -1892,6 +2198,7 @@ mod tests {
             file,
             inbuf: Vec::new(),
             deadline: Instant::now(),
+            elevated: false,
         };
         let error = pipe.send("test", json!({})).unwrap_err();
         assert_eq!(error.code, "WEB_BRIDGE_TIMEOUT");
@@ -2204,6 +2511,7 @@ mod tests {
                 "web_snapshot",
                 "web_screenshot",
                 "web_xpath",
+                "web_selector",
                 "web_action",
                 "web_evaluate_playwright"
             ]

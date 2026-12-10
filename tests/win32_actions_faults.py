@@ -67,10 +67,12 @@ def main():
         result = subprocess.run(args(identifier), env={**env, "XBOT_TEST_MODE": "success"}, capture_output=True, timeout=10)
         assert result.returncode == 0 and not result.stderr
         data = json.loads(result.stdout)["data"]
-        assert data["applied"] is True and data["warning"]["code"] == "WIN32_PROVIDER_ERROR", data
+        assert data["applied"] is True and "warning" not in data, data
         assert "snapshot" not in data
+        assert data["next_step"].startswith("win32 snapshot --hwnd 0x1 --pid "), data
         assert count.read_text().count("issued") == before + 1
-        checks.append("followup snapshot failure keeps success without replay")
+        assert "snapshot" not in count.read_text(), count.read_text()
+        checks.append("action returns success without requesting a followup snapshot")
         first, second = snapshot(), snapshot()
         running = subprocess.Popen(args(first, "3"), env={**env, "XBOT_TEST_MODE": "timeout"},
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)

@@ -18,6 +18,10 @@ const UIA: &str = include_str!("assets/win32/uia_runtime.py");
 const EXAMPLE: &str = include_str!("assets/activity-example.py");
 const FILES: &[(&str, &str)] = &[
     (
+        "selector-store.py",
+        include_str!("assets/selector-store.py"),
+    ),
+    (
         "check_metadata.py",
         include_str!("assets/check_metadata.py"),
     ),
@@ -165,6 +169,42 @@ fn resource_content(resource: Resource) -> Res<String> {
     })
 }
 
+pub(crate) fn prepare_selector(
+    mut args: Vec<OsString>,
+    python: Option<String>,
+    timeout: u64,
+    preview: Value,
+) -> Res<PreparedMaintenance> {
+    let out = output_path(&std::env::temp_dir().join(format!(
+        "xbot-selector-{}-{}.json",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+    )))?;
+    flag(&mut args, "out", out.clone());
+    flag(
+        &mut args,
+        "cli",
+        std::env::current_exe().map_err(|e| BackendError::new("INTERNAL", e.to_string()))?,
+    );
+    Ok(PreparedMaintenance {
+        operation: Operation::Worker(Worker {
+            script: "selector-store.py",
+            args,
+            out,
+            metadata: false,
+            request: None,
+        }),
+        python: python
+            .map(Into::into)
+            .or_else(|| std::env::var_os("XBOT_UIA_PYTHON"))
+            .unwrap_or_else(|| "python".into()),
+        node: "node".into(),
+        timeout,
+        preview,
+        confirmation_required: false,
+    })
+}
+
 pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
     let python: OsString = command
         .python
@@ -189,6 +229,36 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
     let mut metadata = false;
     let mut request = None;
     let (action, script, out) = match command.command {
+        MaintenanceSub::Selector(SelectorSub::Import {
+            file,
+            app_dir,
+            app_id,
+            group,
+            id,
+            output,
+        }) => {
+            if !runtime::is_uuid(&app_id) {
+                return Err(BackendError::new("BAD_APP_ID", "app-id 必须是 UUID"));
+            }
+            args.push("import".into());
+            let out = output_path(&output.out)?;
+            app_directory(&mut args, &app_dir, &out)?;
+            input_arg(&mut args, "file", &file, true)?;
+            flag(&mut args, "app-id", app_id);
+            if let Some(value) = group {
+                flag(&mut args, "group", value);
+            }
+            if let Some(value) = id {
+                flag(&mut args, "id", value);
+            }
+            flag(
+                &mut args,
+                "cli",
+                std::env::current_exe()
+                    .map_err(|e| BackendError::new("INTERNAL", e.to_string()))?,
+            );
+            ("maintain.selector.import", "selector-store.py", out)
+        }
         MaintenanceSub::Resources => return Ok(prepared),
         MaintenanceSub::Export { resource, out } => {
             let out = output_path(&out)?;
@@ -461,6 +531,16 @@ pub(crate) fn prepare(command: Maintenance) -> Res<PreparedMaintenance> {
     prepared.preview = json!({"action":action, "target":{"file":out},
         "arguments": {"worker":script, "args":args.iter().map(|s| s.to_string_lossy()).collect::<Vec<_>>(), "request":request},
         "effects": if prepared.confirmation_required { json!(["read", "write_new_files", "request_defined_interaction"]) } else { json!(["read", "write_new_file"]) }});
+    if action == "maintain.selector.import" {
+        prepared.preview["effects"] = json!([
+            "read",
+            "save_existing_edits_when_open",
+            "write_selector_store",
+            "write_new_files",
+            "reload_studio_when_open",
+            "save_and_verify_when_open"
+        ]);
+    }
     prepared.operation = Operation::Worker(Worker {
         script,
         args,
@@ -605,7 +685,7 @@ fn execute_worker(
     }
     let is_python = worker.script.ends_with(".py");
     let mut command = Command::new(if is_python { python } else { node });
-    if worker.script == "locator-repair.cjs" {
+    if matches!(worker.script, "locator-repair.cjs" | "selector-store.py") {
         crate::web::session::inherit_for_worker(&mut command);
     }
     if is_python {
