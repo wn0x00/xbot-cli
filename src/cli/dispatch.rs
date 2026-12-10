@@ -14,6 +14,7 @@ pub fn execute(group: Group) -> Res<CmdOut> {
     use flow as f;
     use status as m;
     match group {
+        Group::Selector(command) => crate::selector::prepare(command)?.execute(),
         Group::Maintain(command) => crate::maintenance::prepare(command)?.execute(),
         Group::Info => crate::studio::client::aggregate(),
         Group::Python(_) => Err(BackendError::new(
@@ -53,7 +54,7 @@ pub fn execute(group: Group) -> Res<CmdOut> {
             } => crate::studio::activity::view(&activity_id, timeout),
             ActivitySub::Current => crate::studio::activity::current(),
             ActivitySub::Save => crate::studio::activity::save(),
-            ActivitySub::Sync => crate::studio::activity::sync(),
+            ActivitySub::Exit => crate::studio::activity::exit(),
             ActivitySub::Publish { activity_id, log } => {
                 crate::studio::activity::publish(&activity_id, log.as_deref())
             }
@@ -82,7 +83,7 @@ pub fn execute(group: Group) -> Res<CmdOut> {
             AppSub::View { app_id, timeout } => a::app_view(&app_id, timeout),
             AppSub::Current => a::app_current(),
             AppSub::Save => a::app_save(),
-            AppSub::Sync => a::app_sync(),
+            AppSub::Exit => a::app_exit(),
             AppSub::Publish { app_id, log } => a::app_publish(&app_id, log.as_deref()),
             AppSub::Versions { app_id } => a::app_versions(&app_id),
             AppSub::Detail { app_id } => a::app_detail(&app_id),

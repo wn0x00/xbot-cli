@@ -11,6 +11,8 @@ public class Win32FaultProvider {
         var input = serializer.Deserialize<Dictionary<string, object>>(Console.In.ReadToEnd());
         var request = input["request"] as Dictionary<string, object>;
         if (request == null) {
+            var log = Environment.GetEnvironmentVariable("XBOT_TEST_COUNT");
+            if (!String.IsNullOrEmpty(log)) File.AppendAllText(log, "snapshot\n");
             Console.WriteLine("{\"ok\":false,\"code\":\"WIN32_PROVIDER_ERROR\"}");
             return 1;
         }

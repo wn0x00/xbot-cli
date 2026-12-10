@@ -57,7 +57,7 @@ impl BrowserTarget {
                 .with_data(json!({"browser":self.id,"exePath":self.exe_path,"applied":false}))
                 .with_hint("检查浏览器安装和 web browser list --all；不会启动其他浏览器")
             })?;
-        if executable_is_running(executable)? {
+        if has_visible_window(&executable_processes(executable)?)? {
             return Ok(false);
         }
         launch_detached(executable, "about:blank").map_err(|error| {
@@ -148,7 +148,7 @@ fn launch_detached(executable: &Path, arguments: &str) -> windows::core::Result<
     Ok(())
 }
 
-fn executable_is_running(executable: &Path) -> Res<bool> {
+fn executable_processes(executable: &Path) -> Res<Vec<u32>> {
     use windows::core::PWSTR;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::{
@@ -166,7 +166,7 @@ fn executable_is_running(executable: &Path) -> Res<bool> {
         .canonicalize()
         .unwrap_or_else(|_| executable.into());
     let expected_name = executable.file_name().unwrap_or_default().to_string_lossy();
-    let mut running = false;
+    let mut processes = Vec::new();
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(|error| {
             BackendError::new(
@@ -205,21 +205,57 @@ fn executable_is_running(executable: &Path) -> Res<bool> {
                         let actual =
                             PathBuf::from(String::from_utf16_lossy(&buffer[..size as usize]));
                         let actual = actual.canonicalize().unwrap_or(actual);
-                        running = actual
+                        if actual
                             .to_string_lossy()
-                            .eq_ignore_ascii_case(&expected.to_string_lossy());
+                            .eq_ignore_ascii_case(&expected.to_string_lossy())
+                        {
+                            processes.push(entry.th32ProcessID);
+                        }
                     }
                     let _ = CloseHandle(process);
                 }
-            }
-            if running {
-                break;
             }
             valid = Process32NextW(snapshot, &mut entry).is_ok();
         }
         let _ = CloseHandle(snapshot);
     }
-    Ok(running)
+    Ok(processes)
+}
+
+fn has_visible_window(processes: &[u32]) -> Res<bool> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
+    };
+
+    struct Search<'a> {
+        processes: &'a [u32],
+        found: bool,
+    }
+    unsafe extern "system" fn find(hwnd: HWND, parameter: LPARAM) -> BOOL {
+        let search = &mut *(parameter.0 as *mut Search<'_>);
+        if IsWindowVisible(hwnd).as_bool() {
+            let mut pid = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            search.found |= search.processes.contains(&pid);
+        }
+        true.into()
+    }
+    let mut search = Search {
+        processes,
+        found: false,
+    };
+    if !processes.is_empty() {
+        unsafe { EnumWindows(Some(find), LPARAM(&mut search as *mut Search<'_> as isize)) }
+            .map_err(|error| {
+                BackendError::new(
+                    "WEB_BROWSER_PROCESS_QUERY_FAILED",
+                    format!("检查浏览器窗口失败: {error}"),
+                )
+            })?;
+    }
+    Ok(search.found)
 }
 
 // ---------- Native Windows Registry Helpers ----------
@@ -783,6 +819,69 @@ pub fn target(id: &str) -> Res<BrowserTarget> {
     target_from(&id, inventory()?)
 }
 
+/// With no live connection, prefer the supported system default, then Chrome/Edge.
+pub fn default_target() -> Res<BrowserTarget> {
+    use windows::Win32::System::Registry::{HKEY_CLASSES_ROOT, HKEY_CURRENT_USER};
+    let preferred = reg_read_string(
+        HKEY_CURRENT_USER,
+        r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice",
+        "ProgId",
+    )
+    .and_then(|id| reg_read_string(HKEY_CLASSES_ROOT, &format!(r"{id}\shell\open\command"), ""))
+    .and_then(|command| {
+        let command = command.trim_start();
+        let path = if let Some(quoted) = command.strip_prefix('"') {
+            quoted.split('"').next()?
+        } else {
+            command.get(..command.to_ascii_lowercase().find(".exe")? + 4)?
+        };
+        Some(PathBuf::from(path))
+    });
+    default_target_from(inventory()?, preferred.as_deref())
+}
+
+fn default_target_from(browsers: Vec<BrowserInfo>, preferred: Option<&Path>) -> Res<BrowserTarget> {
+    let mut candidates: Vec<_> = browsers
+        .iter()
+        .filter(|browser| {
+            (browser.installed == Some(true) || browser.registered)
+                && browser.web_supported
+                && browser
+                    .details
+                    .get("exePath")
+                    .and_then(Value::as_str)
+                    .is_some_and(|path| Path::new(path).is_absolute())
+        })
+        .collect();
+    candidates.sort_by_key(|browser| {
+        let preferred = preferred.is_some_and(|preferred| {
+            browser.details["exePath"]
+                .as_str()
+                .is_some_and(|path| path.eq_ignore_ascii_case(&preferred.to_string_lossy()))
+        });
+        (
+            !preferred,
+            match browser.id.as_str() {
+                "chrome" => 0,
+                "edge" => 1,
+                _ => 2,
+            },
+        )
+    });
+    let id = candidates
+        .first()
+        .ok_or_else(|| {
+            BackendError::new(
+                "WEB_BROWSER_NOT_INSTALLED",
+                "未发现可自动启动且支持影刀插件的浏览器",
+            )
+            .with_hint("运行 web browser list --all 检查安装，或用 --browser <id> 指定浏览器")
+        })?
+        .id
+        .clone();
+    target_from(&id, browsers)
+}
+
 fn target_from(id: &str, browsers: Vec<BrowserInfo>) -> Res<BrowserTarget> {
     let matches: Vec<_> = browsers
         .iter()
@@ -994,6 +1093,62 @@ mod tests {
     }
 
     #[test]
+    fn automatic_browser_prefers_supported_system_default_then_chrome_and_edge() {
+        let entries = vec![
+            browser("firefox", Some(true), false, None),
+            browser("edge", Some(true), false, Some(EDGE_PIPE)),
+            browser("chrome", Some(true), false, Some(CHROME_PIPE)),
+            browser("custom", None, true, Some("custom-pipe")),
+        ];
+        assert_eq!(
+            default_target_from(entries.clone(), None).unwrap().id,
+            "chrome"
+        );
+        assert_eq!(
+            default_target_from(entries.clone(), Some(Path::new(r"c:\browsers\EDGE.exe")))
+                .unwrap()
+                .id,
+            "edge"
+        );
+        assert_eq!(
+            default_target_from(entries.clone(), Some(Path::new(r"C:\Browsers\custom.exe")))
+                .unwrap()
+                .id,
+            "custom"
+        );
+        assert_eq!(
+            default_target_from(entries.clone(), Some(Path::new(r"C:\Browsers\firefox.exe")))
+                .unwrap()
+                .id,
+            "chrome"
+        );
+        let entries: Vec<_> = entries
+            .into_iter()
+            .filter(|browser| browser.id != "chrome")
+            .collect();
+        assert_eq!(default_target_from(entries, None).unwrap().id, "edge");
+    }
+
+    #[test]
+    fn automatic_browser_rejects_unsupported_uninstalled_and_duplicate_targets() {
+        assert!(
+            default_target_from(vec![browser("firefox", Some(true), false, None)], None).is_err()
+        );
+        assert!(default_target_from(
+            vec![browser("chrome", Some(false), false, Some(CHROME_PIPE))],
+            None
+        )
+        .is_err());
+        let entry = browser("chrome", Some(true), false, Some(CHROME_PIPE));
+        assert_eq!(
+            default_target_from(vec![entry.clone(), entry], None)
+                .unwrap_err()
+                .code,
+            "WEB_BROWSER_AMBIGUOUS"
+        );
+    }
+
+    #[test]
     fn launching_uses_only_the_selected_executable_and_a_blank_page() {
         let target = target_from(
             "custom",
@@ -1035,14 +1190,11 @@ mod tests {
     }
 
     #[test]
-    fn startup_does_not_spawn_an_already_running_executable() {
-        let target = BrowserTarget {
-            id: "current-test-process".into(),
-            pipe_prefix: "test-prefix".into(),
-            exe_path: Some(std::env::current_exe().unwrap()),
-        };
-        assert!(executable_is_running(target.exe_path.as_deref().unwrap()).unwrap());
-        assert!(!target.start_if_needed().unwrap());
+    fn startup_distinguishes_background_processes_from_a_visible_browser() {
+        let processes = executable_processes(&std::env::current_exe().unwrap()).unwrap();
+        assert!(processes.contains(&std::process::id()));
+        assert!(!has_visible_window(&processes).unwrap());
+        assert!(!has_visible_window(&[]).unwrap());
     }
 
     #[test]

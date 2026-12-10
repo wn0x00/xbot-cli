@@ -17,38 +17,44 @@ xbot-cli schema flow source read
 
 | 能力 | 入口 |
 | --- | --- |
-| 离线帮助、版本及安装更新 | help/schema/version、install/update；重装覆盖内置 Skill，update 不隐式升级 |
-| 客户端与工程 | info 一条命令汇总客户端/运行状态/通道健康；app、activity；核对实际 provider 与工程身份 |
+| 离线帮助、版本及安装更新 | help/schema/version；install --skills 安装内置 Skill；npm 启动器的 update --check 查版本，update 升级 CLI，之后按需重新安装 Skill |
+| 客户端与工程 | info 汇总客户端/运行状态/通道健康；app 管理应用，activity 管理我开发的指令；两者支持打开、只读查看、当前详情、保存、退出、发布、版本、详情和回收，创建仅 app 支持 |
 | 源码、参数、运行、日志与依赖 | flow、task、python package |
 | 浏览器/原生控件与底层工具 | web、win32、tool studio/browser；按各自前提发现能力，不一律要求打开设计器 |
-| 元数据和定位维护 | maintain metadata/web/windows；模板及应用模块用 maintain resources/export，依赖和详细接口见 [maintain-runtime](https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md) |
+| 当前应用 Web 元素库 | selector create/update/delete/search；支持分组名称或 ID，自动识别当前工程、采集截图并保存刷新；命令见操作参考 |
+| 指令检查与专用辅助 | maintain metadata；已有专用接入按需用 maintain web/windows、resources/export，普通网页维护直接用 snapshot/xpath；详细接口见 [maintain-runtime](https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md) |
 | SDK 与企业 API | Copilot 查实际 API；oapi 仅用户明确选择时用 |
 
 命令批次、输入文件、MCP 差异、VisualFlow、运行任务及 Web/Windows 示例集中在 [操作参考](references/operations.md)，只读所需章节。缺命令时说明能力差异，不编造 flag；没有通用 `xbot-cli repair`。
 
-<a id="sync"></a>
-## sync 与关闭重开
+<a id="exit"></a>
+## exit 与关闭重开
 
-`app sync` 可直接用于正常同步并关闭设计器，不发布；同步本身不改指令逻辑、In/Out、开关或分组，当前草稿按客户端正常同步。关闭设计器不影响指令使用，开发维护无须另问同步确认，当前 `confirmation:none`，无需 `--yes`。
+`app exit` / `activity exit`：退出编辑器返回主页面。用 `--expect-app` 断言当前工程，无需 `--yes`。
 
 ```powershell
 xbot-cli app save --expect-app <app-id> --json
-xbot-cli app sync --expect-app <app-id> --json
+xbot-cli app exit --expect-app <app-id> --json
 xbot-cli info --json
-# 直接维护磁盘配置前，必须独立确认 runtime.state.studio.opened=false。
+# 手工维护磁盘配置前，必须独立确认 data.runtime.state.studio.opened=false。
 xbot-cli app open <app-id> --json
 ```
 
-先核对当前 app_id 和任务草稿；已关闭就继续，不为关闭再打开。读 `synced/studio_closed/uploaded/response`，无改动的 uploaded=false 不阻止关闭核验，关闭也不证明上传成功。异常/超时先查状态与原响应，不循环 sync 或强制终止客户端。
+先核对当前工程；已退出就继续，不为退出再打开。异常/超时先用 `info` 核对状态，不循环 exit 或强制终止客户端。指令工程对应使用 `activity save/exit/open`；保存使用独立的 save 命令。
 
-元数据持久化须真实保存、独立确认关闭、正常打开并确认 `studio.opened=true`、再次保存和回读比较，详细循环见 [配置维护](../xbot-activity-dev/references/metadata.md#closed-edit)。只读调查无需关闭时不额外 sync。
+手工维护元数据须真实保存、独立确认退出、正常打开并通过 `info --json` 确认 `data.runtime.state.studio.opened=true`、再次保存和回读比较，详细循环见 [配置维护](../xbot-activity-dev/references/metadata.md#closed-edit)。CLI 已封装的 save/reload 流程按对应命令执行；元素库导入见下方操作参考。只读调查无需退出时不额外 exit。
 
 ## 结果与输入
 
 - 机器读取显式加 `--json`，同时检查退出码、ok/error、partial/applied、阶段与运行 ID；非零退出不证明动作未发生，retryable 不授权重放写动作。
 - `--expect-app` 仅断言工程，不切换应用或确认业务账号/页面/窗口；使用真实 flow_id，替换示例 ID/ref/路径。
 - `--dry-run` 是支持该选项的命令的离线输入预览；flow check 静态，flow verify 真实运行。超时/断连/动作后观察失败先续查原 run_id/task_id 与业务结果，部分完成只补已确认未完成项。
+- 仅 web snapshot / win32 snapshot 返回元素快照，其他操作不附带新树。snapshot 在终端和管道默认均用 AccTree 无障碍树；--snapshot-view acctree/tree/compact/table/jsonl 切换 AccTree、连接线树形、紧凑层级、表格、JSON Lines。程序需要完整结构时显式 --json。
+- Web 默认只给概览和 iframe 目录，输出最多 10000 字符；先按业务上下文确认框架，再用 --frame fN 或 --root ref 展开。同份快照用 --snapshot ID 固定版本，保留范围/筛选/样式并按 next_offset 续读；无进展可增大 --max-chars。折叠、截断或未采集不代表目标不存在；必要时显式 --full，不先向上下文灌入全部 iframe。
+- web screenshot 截取标签页可视区域；win32 screenshot --hwnd/--pid 截取指定窗口，均支持 --output 新文件和 PNG/JPEG，不附带元素快照。Windows 截图不依赖 UIA，不自动激活或还原窗口。
+- 元素库直接用 selector create/update/delete/search，默认当前打开的应用，--group 支持已有分组名称或 ID；新增省略时复用网页标题同名的第一个 Web 分组，无匹配时才创建，更新省略时保留原组。新建默认 regular，更新沿用原定位模式，--locator-mode xpath 可显式切换。采集、红框截图、保存及 reload 由 CLI 完成，无需退出编辑器；具体步骤见[操作参考](references/operations.md#selector-library)。
 - Web ref 来自对应页面当前快照；Win32 ref 配对当前 snapshot_id，动作后取新快照。ref、PID/HWND、坐标不是长期业务身份。
+- Chrome/Edge 管道被后台服务持有时 CLI 自动尝试 UIAutomation 共享连接；Windows 231 不代表有流程正在运行。连接权限不足会请求 Windows UAC，由用户确认后使用临时连接助手；取消后不自动重试。无人值守可设置 `XBOT_WEB_ELEVATE=0`；仍报权限错误时按提示核对账号/权限。`WEB_CONTEXT_CHANGED` 先重新绑定页面再采集 ref。显式管道、CEF 和多个用户目录的约束见 CLI 文档，不循环重试写动作或终止后台服务。
 - 复杂载荷用文件/stdin 保留类型和表达式；PowerShell 写 `'@params.json'`，一次只用一个 stdin 消费者。日志/交付不保留凭据及无关业务正文。
 
 ## 开发与维护
@@ -57,4 +63,6 @@ xbot-cli app open <app-id> --json
 
 **未经用户明确允许不得调整已有指令/模块名称、启用状态或分组；已有指令编码禁止修改，即使用户要求也须拒绝并提醒“已发布指令修改指令编码将影响线上调用”。** 新增指令或参数必须按 [完成清单](../xbot-activity-dev/SKILL.md#completion) 落实指令描述、参数、中文 label/说明、动作描述及展示/保存重开验收。
 
-三份 Skill 同级安装，配套缺失仍可用现场帮助完成独立查询，写入前补可靠契约。Skills 只保存规范和操作流程，根目录 openai.yaml 保存用途注释与元数据。实现与模板由 CLI 内置，通过 maintain 访问；完整调用对照见 [flow-mapping 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/xbot-visual-to-xbot.md)；安装读取当前可执行文件中的版本，不实时读取 GitHub。
+三份 Skill 同级安装，名称固定为 xbot-cli、xbot-activity-dev、xbot-activity-fix；工作区路径为 `<调用目录>/.agents/skills/`，`--global` 为 `~/.agents/skills/`。源码位于仓库 skills/，无需依赖仓库才能使用已安装内容；配套缺失仍可用现场帮助完成独立查询，写入前补可靠契约。
+
+Skills 只保存规范和操作流程，根目录 openai.yaml 保存用途注释与元数据。实现与模板由 CLI 内置，通过 maintain 访问；完整调用对照见 [flow-mapping 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/xbot-visual-to-xbot.md)。在线文档可能领先已安装版本，命令仍以当前 CLI help/schema 为准；install 读取当前可执行文件中的版本，不实时读取 GitHub。

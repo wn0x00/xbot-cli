@@ -11,6 +11,7 @@ use crate::web;
 
 enum Operation {
     Maintenance(crate::maintenance::PreparedMaintenance),
+    Selector(crate::selector::PreparedSelector),
     PythonPackage(crate::studio::python::PreparedPackage),
     Command(Group),
     Platform(crate::oapi::PreparedPlatform),
@@ -55,6 +56,7 @@ enum Operation {
     BrowserAct(Value),
     Web(web::PreparedWeb),
     Win32(crate::win32::actions::PreparedAction),
+    Win32Screenshot(crate::win32::screenshot::PreparedScreenshot),
     ToolCall {
         browser: bool,
         tool: String,
@@ -96,6 +98,8 @@ impl PreparedCommand {
     pub fn execute(self) -> Res<CmdOut> {
         match self.operation {
             Operation::Maintenance(command) => command.execute(),
+            Operation::Selector(command) => command.execute(),
+            Operation::Win32Screenshot(command) => command.execute(),
             Operation::PythonPackage(command) => command.execute(),
             Operation::Platform(command) => command.execute(),
             Operation::Command(group) => dispatch::execute(group),
@@ -221,6 +225,14 @@ pub fn prepare(group: Group) -> Res<PreparedCommand> {
         other => other,
     };
     match group {
+        Group::Selector(sub) => {
+            let command = crate::selector::prepare(sub)?;
+            Ok(PreparedCommand {
+                preview: Some(command.preview()),
+                confirmation_required: false,
+                operation: Operation::Selector(command),
+            })
+        }
         Group::Maintain(sub) => {
             let command = crate::maintenance::prepare(sub)?;
             Ok(PreparedCommand {
@@ -313,6 +325,15 @@ pub fn prepare(group: Group) -> Res<PreparedCommand> {
             Ok(PreparedCommand {
                 operation: Operation::Command(group),
                 preview: None,
+                confirmation_required: false,
+            })
+        }
+        Group::Win32(sub @ Win32Sub::Screenshot { .. }) => {
+            let command = crate::win32::screenshot::prepare(sub)?;
+            let preview = Some(command.preview());
+            Ok(PreparedCommand {
+                operation: Operation::Win32Screenshot(command),
+                preview,
                 confirmation_required: false,
             })
         }
@@ -570,8 +591,8 @@ fn describe(group: &Group) -> Res<Option<Value>> {
             json!({"timeout": timeout}),
         ),
         Group::Activity(ActivitySub::Save) => ("activity.save", json!("current"), json!({})),
-        Group::Activity(ActivitySub::Sync) => (
-            "activity.sync",
+        Group::Activity(ActivitySub::Exit) => (
+            "activity.exit",
             json!("current"),
             json!({"shell_args":app::STUDIO_SYNC_ARGS}),
         ),
@@ -596,8 +617,8 @@ fn describe(group: &Group) -> Res<Option<Value>> {
             ("app.view", app_target(app_id)?, json!({"timeout": timeout}))
         }
         Group::App(AppSub::Save) => ("app.save", json!("current"), json!({})),
-        Group::App(AppSub::Sync) => (
-            "app.sync",
+        Group::App(AppSub::Exit) => (
+            "app.exit",
             json!("current"),
             json!({"shell_args":app::STUDIO_SYNC_ARGS}),
         ),

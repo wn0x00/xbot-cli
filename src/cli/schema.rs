@@ -62,6 +62,22 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         bool,
         &'static str,
     ) = match words.as_slice() {
+        ["selector", "search"] => (&["read", "write_receipt"], "studio", true, "none"),
+        ["selector", "create" | "update" | "delete"] => (
+            &[
+                "read",
+                "capture_when_refs",
+                "save_existing_edits",
+                "write_selector_store",
+                "write_new_files",
+                "reload_studio",
+                "save_and_verify",
+            ],
+            "studio",
+            true,
+            "none",
+        ),
+        ["selector", ..] => (&["read"], "studio", false, "none"),
         ["maintain", "web", "usage", "capture"]
         | ["maintain", "web", "capture" | "diagnose" | "propose" | "revalidate"] => {
             (&["read", "write_new_file"], "studio", true, "none")
@@ -82,12 +98,12 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["activity", "view"] => (&["open_view"], "console", true, "none"),
         ["activity", "current"] => (&["read"], "studio", false, "none"),
         ["activity", "save"] => (&["write"], "studio", true, "none"),
-        ["activity", "sync"] => (&["write", "close_studio"], "studio", true, "none"),
+        ["activity", "exit"] => (&["write", "close_studio"], "studio", true, "none"),
         ["activity", "publish" | "recycle"] => (&["write"], "console", true, "always"),
         ["activity", ..] => (&["read"], "console", false, "none"),
         ["app", "current"] => (&["read"], "studio", false, "none"),
         ["app", "save"] => (&["write"], "studio", true, "none"),
-        ["app", "sync"] => (&["write", "close_studio"], "studio", true, "none"),
+        ["app", "exit"] => (&["write", "close_studio"], "studio", true, "none"),
         ["app", "open"] => (&["change_studio_context"], "console", true, "when_force"),
         ["app", "create"] => (&["write", "change_studio_context"], "console", true, "none"),
         ["app", "view"] => (&["open_view"], "console", true, "none"),
@@ -138,6 +154,30 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["web", "act" | "click" | "dblclick" | "fill" | "type" | "press" | "hover" | "select" | "check"
         | "uncheck"] => (&["interact"], "browser", true, "none"),
         ["web", "snapshot"] => (&["read", "write_file_when_output"], "browser", true, "none"),
+        ["web", "selector"] => (
+            &[
+                "read",
+                "temporary_overlay",
+                "scroll_and_restore",
+                "write_new_files",
+            ],
+            "browser",
+            true,
+            "none",
+        ),
+        ["maintain", "selector", "import"] => (
+            &[
+                "read",
+                "save_existing_edits_when_open",
+                "write_selector_store",
+                "write_new_files",
+                "reload_studio_when_open",
+                "save_and_verify_when_open",
+            ],
+            "local_app_and_optional_studio",
+            true,
+            "none",
+        ),
         ["web", "screenshot"] => (
             &["read", "activate_tab", "write_file_when_output"],
             "browser",
@@ -147,10 +187,11 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["web", ..] => (&["read"], "browser", false, "none"),
         ["win32", "activate"] => (&["modify_target_process"], "windows_uia", true, "none"),
         ["win32", "snapshot"] => (&["read", "write_snapshot"], "windows_uia", false, "none"),
+        ["win32", "screenshot"] => (&["read", "write_file_when_output"], "windows", true, "none"),
         ["win32", "inspect"] => (&["read"], "windows_uia", false, "none"),
         ["win32", "click" | "dblclick" | "fill" | "type" | "press" | "check" | "uncheck" | "select"
         | "expand" | "collapse" | "scroll" | "focus" | "hover"] => {
-            (&["interact", "write_snapshot"], "windows_uia", true, "none")
+            (&["interact"], "windows_uia", true, "none")
         }
         ["win32", ..] => (&["read"], "windows_uia", false, "none"),
         ["tool", "studio", "call"] => (&["tool_defined"], "studio", true, "tool_defined"),
@@ -215,11 +256,64 @@ pub fn cmd_schema(root: &Command, path: &[String]) -> Res<CmdOut> {
             }
         }
     }
+    if actual == ["win32", "screenshot"] {
+        data["result_notes"] = json!([
+            "captures only the specified HWND/PID window including its border using PrintWindow in a bounded Windows PowerShell worker; no UIA, Python or ShadowBot dependency",
+            "does not activate or restore windows; hidden, minimized, changed or mismatched targets fail explicitly",
+            "PNG by default; --image-format jpeg accepts --quality 0-100; --output writes a new file and omits duplicate base64, otherwise --json includes image_base64",
+            "some hardware-accelerated or protected windows may return blank pixels; inspect the image; never falls back to a desktop crop or creates an element snapshot"
+        ]);
+    }
     if actual == ["flow", "params", "set"] {
         data["backend_effects"] = json!({
             "legacy":["write_files","save_existing_edits","reload_studio_app"],
             "copilot":["write","save_studio_app"]
         });
+    }
+    if actual == ["web", "open"] {
+        data["result_notes"] = json!([
+            "starts the selected browser when needed; without --browser reuses a live connection, otherwise prefers a supported system default then Chrome/Edge",
+            "a background browser with no normal window gets a new window; a connected normal window gets a new tab",
+            "retains the 0.12.10 page-information observation before returning, without capturing a snapshot; use web snapshot to capture elements",
+            "explicit XBOT_WEB_PIPE and cef retain their own connection protocol; no fallback to a different browser after choosing a target"
+        ]);
+    }
+    if actual.first() == Some(&"selector") {
+        data["result_notes"] = json!([
+            "defaults to the currently open application; --expect-app only asserts its identity; app paths, capture output and receipt paths are resolved automatically",
+            "create takes current web snapshot refs or --file; update/delete target an exact element ID or name; ambiguous names fail explicitly",
+            "--group accepts an existing Web group name or ID; create inserts there, update moves there, delete/search scope their lookup; omitted update group preserves the current group",
+            "without --group create reuses a Web group named after the captured page title, or creates that group atomically with the element; empty titles or duplicate title groups require explicit --group",
+            "update preserves ID and unknown XML; name/group change only with explicit --name/--group; refs refresh the locator and red-border screenshot in the background without activating the tab/window; omitted locator mode preserves the existing mode",
+            "mutations save, reload the open editor, read back and save again; errors retain the phase receipt and applied state; never blindly repeat a partially applied create",
+            "search reads the last saved Web selector store without saving; warns if the editor has unsaved changes; --details includes locator XML; no operation returns an element snapshot"
+        ]);
+    }
+    if actual == ["web", "selector"] {
+        data["result_notes"] = json!([
+            "captures the bound tab in the background without activating its tab/window or restoring a minimized window; capture errors never fall back to foreground capture",
+            "single elements retain 32 CSS pixels of context padding; similar elements use a full-page screenshot; temporary red borders, scroll and styles are restored after success or failure"
+        ]);
+    }
+    if matches!(
+        actual.as_slice(),
+        ["web", "snapshot"] | ["win32", "snapshot"]
+    ) {
+        data["result_notes"] = json!([
+            "snapshot defaults to AccTree text even in pipes: --snapshot-view acctree/tree/compact/table/jsonl selects AccTree, connected tree, compact hierarchy, table or parseable JSON Lines; web also supports raw backend text",
+            "--json/--format json or pretty explicitly requests the complete structured capture; snapshot display options affect presentation only",
+            "only explicit snapshot commands capture and return element trees; actions return their own result without a followup snapshot"
+        ]);
+    }
+    if actual == ["web", "snapshot"] {
+        data["snapshot_notes"] = json!([
+            "default overview collapses iframe documents and deep regions, limits names/properties to 240 characters and output to 10000 characters",
+            "--frame fN, --root ref, --snapshot ID and nonzero --offset reuse the captured snapshot without traversing or renumbering DOM",
+            "frame and root must come from the same page capture; stale versions or navigated documents fail instead of silently refreshing; browser actions invalidate the cached view",
+            "--full expands the selected scope and removes default text/character limits; --max-chars sets an explicit budget; --json and --output retain the full original capture",
+            "--filter/--role search the complete selected subtree including iframe contents before applying the display budget; reuse the same --snapshot ID, scope, filters and style when paging",
+            "capture still reads all accessible frames; the overview reduces Agent output, not frame collection work"
+        ]);
     }
     if actual == ["info"] {
         data["result_notes"] = json!([
@@ -539,6 +633,10 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
         return vec![help.to_string()];
     }
     let examples: &[&str] = match path {
+        ["selector", "create"] => &["xbot-cli selector create e15 --name 创建预约 --group 业务按钮 --browser edge"],
+        ["selector", "update"] => &["xbot-cli selector update 创建预约 e15 --locator-mode xpath --browser edge", "xbot-cli selector update <元素ID> --name 新名称 --group 业务按钮"],
+        ["selector", "delete"] => &["xbot-cli selector delete 测试元素 --group 测试分组"],
+        ["selector", "search"] => &["xbot-cli selector search 预约 --group 业务按钮", "xbot-cli selector search --id <元素ID> --details --json"],
         ["maintain", "resources"] => &["xbot-cli maintain resources --json"],
         ["maintain", "export"] => &["xbot-cli maintain export metadata-policy --out policy.json --json"],
         ["maintain", "metadata", "snapshot"] => &["xbot-cli maintain metadata snapshot --app-dir <应用目录> --app-id <app-id> --out baseline.json --json"],
@@ -552,15 +650,23 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
         ],
         ["python", "package", "uninstall"] => &["xbot-cli python package uninstall openpyxl --expect-app <app-id> --json"],
         ["info"] => &["xbot-cli info", "xbot-cli info --json"],
-        ["app", "sync"] => &[
-            "xbot-cli app sync --expect-app <app-id> --dry-run --json",
-            "xbot-cli app sync --expect-app <app-id> --json",
+        ["app", "exit"] => &[
+            "xbot-cli app exit --expect-app <app-id> --dry-run --json",
+            "xbot-cli app exit --expect-app <app-id> --json",
         ],
         ["activity", "list"] => &[
             "xbot-cli activity list --page 2 --page-size 20 --json",
             "xbot-cli activity list --all --json",
         ],
         ["activity", "open"] => &["xbot-cli activity open <activity-id> --json"],
+        ["activity", "exit"] => &[
+            "xbot-cli activity exit --expect-app <activity-id> --dry-run --json",
+            "xbot-cli activity exit --expect-app <activity-id> --json",
+        ],
+        ["win32", "screenshot"] => &[
+            "xbot-cli win32 screenshot --hwnd <HWND> --pid <PID> --output window.png",
+            "xbot-cli win32 screenshot --hwnd <HWND> --pid <PID> --image-format jpeg --quality 85 --output window.jpg",
+        ],
         ["web", "browser", "list"] => &[
             "xbot-cli web browser list --json",
             "xbot-cli web browser list --all --json",
@@ -579,9 +685,17 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
             "xbot-cli web screenshot --output page.png",
             "xbot-cli web screenshot --output page.jpg --image-format jpeg --quality 80",
         ],
+        ["web", "selector"] => &[
+            "xbot-cli web selector e5 --name 查询按钮 --output query.json",
+            "xbot-cli web selector e8 e12 --name 预约按钮组 --locator-mode xpath --output reserve.json",
+        ],
+        ["maintain", "selector", "import"] => &[
+            "xbot-cli maintain selector import --file query.json --app-dir <xbot_robot> --app-id <app-id> --group <group-id> --out receipt.json",
+            "xbot-cli maintain selector import --file query.json --app-dir <xbot_robot> --app-id <app-id> --id <selector-id> --out receipt.json",
+        ],
         ["web", "click"] => &[
             "xbot-cli web click e5",
-            "xbot-cli web click e5 --button right --no-snapshot",
+            "xbot-cli web click e5 --button right",
         ],
         ["web", "fill"] => &["xbot-cli web fill e4 \"hello\""],
         ["web", "press"] => &[
@@ -770,7 +884,7 @@ mod tests {
             command_metadata(&["future", "write"]).confirmation,
             "review_required"
         );
-        assert_eq!(paths.len(), 186, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
+        assert_eq!(paths.len(), 193, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
     }
 
     #[test]

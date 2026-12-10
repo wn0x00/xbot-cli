@@ -66,8 +66,11 @@ def main():
                 return matches[0]
 
             def act(action, snapshot, automation_id, *args, error=None):
-                return cli(action, ref(snapshot, automation_id), *args,
-                           "--snapshot", snapshot["snapshot_id"], "--timeout", "20", error=error)
+                result = cli(action, ref(snapshot, automation_id), *args,
+                             "--snapshot", snapshot["snapshot_id"], "--timeout", "20", error=error)
+                if error is None:
+                    assert "snapshot" not in result, result
+                return result
 
             snapshot = capture()
             assert snapshot["refs_resolvable_for_actions"] is True
@@ -82,56 +85,56 @@ def main():
             result = act("fill", snapshot, "Input", literal)
             fixture_state(lambda state: state["text"] == literal)
             old = snapshot
-            snapshot = result["snapshot"]
+            snapshot = capture()
             act("fill", old, "Input", "repeat", error="WIN32_SNAPSHOT_USED")
             passed.append("literal fill + source snapshot replay rejected")
             text_file = directory / "input.txt"
             text_file.write_text("file 中文 {Enter}\nsecond line", encoding="utf-8")
             result = act("fill", snapshot, "Input", "--file", str(text_file))
             fixture_state(lambda state: state["text"].replace("\r\n", "\n") == text_file.read_text(encoding="utf-8"))
-            snapshot = result["snapshot"]
+            snapshot = capture()
             passed.append("UTF-8 file input")
             result = act("fill", snapshot, "Input", literal)
-            snapshot = result["snapshot"]
+            snapshot = capture()
             result = act("fill", snapshot, "Input", literal)
             assert result["applied"] is False and result["outcome"] == "no_change"
-            snapshot = result["snapshot"]
+            snapshot = capture()
             result = act("click", snapshot, "Invoke", "--method", "invoke")
             fixture_state(lambda state: state["count"] == 1)
             assert result["execution"] == {"method": "invoke", "mouse_input": False,
                                            "effect_verified": False}, result
             assert result["target_control"]["automation_id"] == "Invoke", result
-            snapshot = result["snapshot"]
+            snapshot = capture()
             passed.append("Invoke executes once")
             for action, desired in (("check", True), ("uncheck", False)):
                 result = act(action, snapshot, "Check")
                 fixture_state(lambda state: state["checked"] is desired)
-                snapshot = result["snapshot"]
+                snapshot = capture()
             passed.append("check + uncheck")
             result = act("select", snapshot, "Beta")
             fixture_state(lambda state: state["selected"] == 1)
-            snapshot = result["snapshot"]
+            snapshot = capture()
             passed.append("selection")
             for action, desired in (("expand", True), ("collapse", False)):
                 result = act(action, snapshot, "Branch")
                 fixture_state(lambda state: state["expanded"] is desired)
-                snapshot = result["snapshot"]
+                snapshot = capture()
             passed.append("expand + collapse")
             result = act("scroll", snapshot, "Scroller", "down", "--large")
             fixture_state(lambda state: state["scroll"] > 0)
-            snapshot = result["snapshot"]
+            snapshot = capture()
             passed.append("scroll")
             result = act("focus", snapshot, "Input")
-            snapshot = result["snapshot"]
+            snapshot = capture()
             result = act("press", snapshot, "Input", "Ctrl+A")
-            snapshot = result["snapshot"]
+            snapshot = capture()
             literal = "typed {Enter} 中文"
             result = act("type", snapshot, "Input", literal)
             fixture_state(lambda state: state["text"] == literal)
-            snapshot = result["snapshot"]
+            snapshot = capture()
             passed.append("focus + keyboard chord + literal type")
             result = act("hover", snapshot, "Invoke")
-            snapshot = result["snapshot"]
+            snapshot = capture()
             result = act("click", snapshot, "Invoke")
             fixture_state(lambda state: state["count"] == 2)
             execution, bounds = result["execution"], result["target_control"]["bounds"]
@@ -140,10 +143,10 @@ def main():
             assert execution["coordinate_space"] == "screen_physical_pixels", result
             assert execution["point"] == [(bounds[0] + bounds[2]) // 2,
                                            (bounds[1] + bounds[3]) // 2], result
-            snapshot = result["snapshot"]
+            snapshot = capture()
             result = act("dblclick", snapshot, "Invoke")
             fixture_state(lambda state: state["count"] >= 3)
-            snapshot = result["snapshot"]
+            snapshot = capture()
             passed.append("default physical click + center coordinates + hover/double click")
             old = snapshot
             result = act("click", snapshot, "Replace")
@@ -155,7 +158,7 @@ def main():
             (directory / "snapshots" / (stale_id + ".json")).write_text(json.dumps(old), encoding="utf-8")
             act("inspect", old, "Victim", error="WIN32_REF_STALE")
             passed.append("replaced same-name/same-id control is stale")
-            stale_process = result["snapshot"]
+            stale_process = capture()
             fake_id = str(uuid.uuid4())
             stale_process["snapshot_id"] = fake_id
             stale_process["process_instance"] = "1"

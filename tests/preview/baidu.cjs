@@ -17,8 +17,9 @@ async function main() {
   let opened;
   try {
     opened=await cli("web","open","baidu.com");
+    await cli("web","snapshot");
     const ref=(await cli("web","eval",`return Array.from(window.__xbotPreviewRefs||[]).find(([ref,el])=>el.matches("#kw,#chat-textarea"))?.[0]||null;`)).result;
-    assert.ok(ref,"Baidu search textbox is absent from the open snapshot");
+    assert.ok(ref,"Baidu search textbox is absent from the explicit snapshot");
     const filled=await cli("web","fill",ref,"\u5f71\u5200","--no-snapshot");
     assert.equal(filled.browser_context.tab_id,opened.browser_context.tab_id);
     assert.equal((await cli("web","eval",'return document.querySelector("#kw,#chat-textarea").value;')).result,"\u5f71\u5200");

@@ -78,8 +78,55 @@ fn render_success(data: Option<&Value>) -> String {
     if data["command"] == "info" {
         return render_client(data);
     }
+    if matches!(data["command"].as_str(), Some("app.exit" | "activity.exit")) {
+        return "已退出编辑器，返回主页面".into();
+    }
     if data["command"] == "win32.list" {
         return render_windows(data);
+    }
+    if data["command"] == "selector.search" {
+        let mut lines = vec![format!("元素库：共 {} 项", scalar(&data["total"]))];
+        for item in data["items"].as_array().into_iter().flatten() {
+            lines.push(format!(
+                "{}  {}  group={}  mode={}",
+                scalar(&item["id"]),
+                scalar(&item["name"]),
+                scalar(&item["group"]),
+                scalar(&item["locator_mode"])
+            ));
+            if let Some(xml) = item["locator_xml"].as_str() {
+                lines.push(xml.into());
+            }
+            if item.get("locator_xml").is_some() && item["screenshot"].is_string() {
+                lines.push(format!("截图：{}", scalar(&item["screenshot"])));
+            }
+        }
+        if data["total"] == 0 {
+            for group in data["groups"].as_array().into_iter().flatten() {
+                lines.push(format!(
+                    "分组：{}  {}",
+                    scalar(&group["id"]),
+                    scalar(&group["name"])
+                ));
+            }
+        }
+        if let Some(warning) = data["warning"].as_str() {
+            lines.push(warning.into());
+        }
+        return lines.join("\n");
+    }
+    if matches!(
+        data["command"].as_str(),
+        Some("selector.create" | "selector.update" | "selector.delete")
+    ) {
+        return format!(
+            "{}: {}\nID: {}\n分组: {}\n回执: {}",
+            scalar(&data["command"]),
+            scalar(&data["name"]),
+            scalar(&data["id"]),
+            scalar(&data["group"]),
+            scalar(&data["receipt"])
+        );
     }
     if let Some(tree) = crate::win32::snapshot::render(data) {
         return tree;
@@ -150,9 +197,8 @@ fn render_success(data: Option<&Value>) -> String {
         if let Some(warning) = data["warning"]["message"].as_str() {
             lines.push(format!("警告: {warning}"));
         }
-        if let Some(tree) = crate::win32::snapshot::render(&data["snapshot"]) {
-            lines.push(String::new());
-            lines.push(tree);
+        if let Some(next) = data["next_step"].as_str() {
+            lines.push(format!("需要新快照时运行: xbot-cli {next}"));
         }
         return lines.join("\n");
     }
@@ -189,6 +235,29 @@ fn render_success(data: Option<&Value>) -> String {
         .filter(|c| c.starts_with("web."))
     {
         return render_web(data, command);
+    }
+    if data["command"] == "win32.screenshot" {
+        let mut lines = vec![format!(
+            "已截取窗口截图（PID={} HWND={}）",
+            scalar(&data["pid"]),
+            scalar(&data["hwnd"])
+        )];
+        lines.push(format!(
+            "格式: {}  尺寸: {} × {}  大小: {} 字节",
+            scalar(&data["format"]),
+            data["width"],
+            data["height"],
+            data["bytes"]
+        ));
+        if let Some(path) = data["screenshot_file"].as_str() {
+            lines.push(format!("截图已保存: {path}"));
+        } else {
+            lines.push("图像数据未写入文件；使用 --output 保存，或 --json 获取 base64".into());
+        }
+        if let Some(note) = data["note"].as_str() {
+            lines.push(note.into());
+        }
+        return lines.join("\n");
     }
     // codeflow.read returns source in content. Do not indent or JSON-escape source.
     if let Some(content) = data.get("content").and_then(Value::as_str) {
@@ -369,6 +438,9 @@ fn render_windows(data: &Value) -> String {
 /// Show the observed accessibility tree directly. The JSON renderer retains
 /// the complete action response, snapshot metadata, and warning evidence.
 fn render_web(data: &Value, command: &str) -> String {
+    if command == "web.snapshot" {
+        return crate::web::snapshot::render(data, &data["snapshot_display"]).unwrap_or_default();
+    }
     if command == "web.browser.list" {
         let rows: Vec<Value> = data["browsers"]
             .as_array()
@@ -417,10 +489,19 @@ fn render_web(data: &Value, command: &str) -> String {
             data["reason"].as_str().unwrap_or("没有可靠的语义候选")
         );
     }
+    if command == "web.selector" {
+        return format!(
+            "已采集元素: {}（{}，{} 个）\n配置: {}\n红框截图: {}\n红框已移除；尚未导入元素库",
+            scalar(&data["name"]),
+            scalar(&data["locator_mode"]),
+            scalar(&data["count"]),
+            scalar(&data["file"]),
+            scalar(&data["screenshot_file"])
+        );
+    }
     let status = match command {
         "web.open" => "已打开网页",
         "web.active" => "已连接当前浏览器页",
-        "web.snapshot" => "页面快照",
         "web.screenshot" => "已截取页面截图",
         "web.click" => "已点击元素",
         "web.dblclick" => "已双击元素",
@@ -439,14 +520,7 @@ fn render_web(data: &Value, command: &str) -> String {
         _ => "网页操作已完成",
     };
     let mut lines = vec![status.to_owned()];
-    let snapshot = if command == "web.snapshot" {
-        Some(data)
-    } else {
-        data.get("snapshot")
-    };
-    let context = snapshot
-        .and_then(|s| s.get("browser_context"))
-        .or_else(|| data.get("browser_context"));
+    let context = data.get("browser_context");
     if let Some(url) = data
         .get("url")
         .and_then(Value::as_str)
@@ -514,38 +588,8 @@ fn render_web(data: &Value, command: &str) -> String {
             lines.push(format!("注意: {note}"));
         }
     }
-    if let Some(snapshot) = snapshot {
-        if snapshot
-            .pointer("/acc_tree_meta/kind")
-            .and_then(Value::as_str)
-            == Some("diff")
-        {
-            let index = snapshot
-                .pointer("/acc_tree_meta/diff_index")
-                .and_then(Value::as_u64);
-            lines.push(match index {
-                Some(index) => format!("快照: 增量 #{index}"),
-                None => "快照: 增量".into(),
-            });
-        }
-        if let Some(text) = crate::web::snapshot_text(snapshot) {
-            lines.push(String::new());
-            lines.push(
-                crate::web::snapshot::render(snapshot, &data["snapshot_display"])
-                    .unwrap_or_else(|| text.to_owned()),
-            );
-        }
-        if let Some(warnings) = snapshot["frame_warnings"].as_array() {
-            for warning in warnings.iter().filter_map(Value::as_str) {
-                lines.push(format!("Frame 警告: {warning}"));
-            }
-        }
-    }
     if let Some(warning) = data["session_warning"].as_str() {
         lines.push(format!("会话警告: {warning}"));
-    }
-    if let Some(path) = data.get("snapshot_file").and_then(Value::as_str) {
-        lines.push(format!("快照已保存: {path}"));
     }
     if let Some(warning) = data.get("warning") {
         if let Some(message) = warning.get("message").and_then(Value::as_str) {
@@ -856,7 +900,9 @@ mod tests {
             ],"backend_version":"test-provider","limits":{"max_nodes":1000}
         }});
         let text = render(&value, OutputMode::Text);
-        assert!(text.contains("window \"窗口\" [ref=w1]\n└─ button \"确定\" [ref=w2]"));
+        assert!(
+            text.contains("### AccTree\n- window \"窗口\" [ref=w1]:\n  - button \"确定\" [ref=w2]")
+        );
         assert!(!text.contains("runtime_id"));
         assert!(!text.contains("test-provider"));
         for mode in [OutputMode::Json, OutputMode::Pretty] {
@@ -868,10 +914,11 @@ mod tests {
     }
 
     #[test]
-    fn windows_action_shows_only_the_new_tree_and_keeps_followup_warning() {
+    fn windows_action_shows_result_and_next_step_without_a_tree() {
         let value = json!({"ok":true,"data":{
             "command":"win32.click","source_snapshot_id":"old-snap","ref":"w4","applied":true,
             "warning":{"message":"只补观察，不要重复动作"},
+            "next_step":"win32 snapshot --hwnd 0x123 --pid 42",
             "snapshot":{"backend":"uiautomation","snapshot_id":"new-snap",
                 "traversal_complete":true,"refs_resolvable_for_actions":true,
                 "nodes":[{"ref":"w1","parent_ref":null,"control_type":"WindowControl",
@@ -880,10 +927,10 @@ mod tests {
         let text = render(&value, OutputMode::Text);
         assert!(text.contains("动作已返回"));
         assert!(text.contains("old-snap"));
-        assert!(text.contains("new-snap"));
+        assert!(!text.contains("new-snap"));
         assert!(text.contains("不要重复动作"));
-        assert!(text.contains("--snapshot"));
-        assert_eq!(text.matches("window \"窗口\"").count(), 1);
+        assert!(text.contains("win32 snapshot --hwnd 0x123 --pid 42"));
+        assert!(!text.contains("window \"窗口\""));
         assert_eq!(
             serde_json::from_str::<Value>(&render(&value, OutputMode::Json)).unwrap(),
             value
@@ -991,7 +1038,7 @@ mod tests {
     }
 
     #[test]
-    fn web_text_shows_snapshot_once_without_dumping_backend_objects() {
+    fn web_actions_do_not_render_incidental_snapshots_or_backend_objects() {
         let tree = "### AccTree\n- textbox Name [e4]\n- button Greet [e5]";
         let value = json!({"ok":true,"data":{
             "command":"web.open","applied":true,"url":"https://example.com/",
@@ -1005,12 +1052,11 @@ mod tests {
             "已打开网页",
             "URL: https://example.com/",
             "浏览器: Microsoft Edge (42)",
-            "快照: 增量 #3",
-            tree,
         ] {
             assert!(text.contains(expected), "missing {expected}: {text}");
         }
-        assert_eq!(text.matches(tree).count(), 1);
+        assert!(!text.contains(tree));
+        assert!(!text.contains("快照: 增量"));
         assert_eq!(text.matches("Microsoft Edge").count(), 1);
         for hidden in [
             "BACKEND_OBJECT",
@@ -1025,15 +1071,15 @@ mod tests {
     }
 
     #[test]
-    fn python_code_precedes_snapshot_and_does_not_replace_it() {
+    fn python_code_is_retained_without_an_incidental_snapshot() {
         let value = json!({"ok":true,"data":{"command":"web.click",
             "python":{"status":"ready","code":"web_page.find_by_xpath(\"//button\").click()"},
             "snapshot":{"result":"- button Example [ref=e4]"}}});
         let text = render(&value, OutputMode::Text);
         assert!(text.contains("影刀 Python："));
         assert!(!text.contains("独立预览版"));
-        assert!(text.find("```python").unwrap() < text.find("[ref=e4]").unwrap());
-        assert_eq!(text.matches("[ref=e4]").count(), 1);
+        assert!(text.contains("web_page.find_by_xpath"));
+        assert!(!text.contains("[ref=e4]"));
     }
 
     #[test]
@@ -1106,12 +1152,50 @@ mod tests {
     }
 
     #[test]
+    fn window_screenshot_keeps_pixels_out_of_text_output() {
+        let encoded = "WINDOW_IMAGE_BASE64".repeat(100);
+        let mut value = json!({"ok":true,"data":{
+            "command":"win32.screenshot","format":"png","bytes":1200,
+            "width":800,"height":600,"pid":456,"hwnd":"0x7b",
+            "image_base64":encoded,"screenshot_file":"window.png"
+        }});
+        let text = render(&value, OutputMode::Text);
+        for expected in ["PID=456", "HWND=0x7b", "800 × 600", "window.png"] {
+            assert!(text.contains(expected), "missing {expected}: {text}");
+        }
+        assert!(!text.contains("WINDOW_IMAGE_BASE64"));
+        value["data"]
+            .as_object_mut()
+            .unwrap()
+            .remove("screenshot_file");
+        let text = render(&value, OutputMode::Text);
+        assert!(text.contains("--output"));
+        assert!(!text.contains("WINDOW_IMAGE_BASE64"));
+        assert!(render(&value, OutputMode::Json).contains("WINDOW_IMAGE_BASE64"));
+    }
+
+    #[test]
+    fn editor_exit_text_only_reports_returning_to_home() {
+        for command in ["app.exit", "activity.exit"] {
+            let value = json!({"ok":true,"data":{
+                "command":command,"exited":true,"studio_closed":true,
+                "synced":true,"uploaded":false,"response":{"debug":"NATIVE_RESPONSE"}
+            }});
+            let text = render(&value, OutputMode::Text);
+            assert!(text.contains("已退出编辑器"));
+            for hidden in ["synced", "uploaded", "NATIVE_RESPONSE", "publish", "上传"] {
+                assert!(!text.contains(hidden), "unexpected {hidden}: {text}");
+            }
+        }
+    }
+
+    #[test]
     fn web_snapshot_and_warning_keep_refs_and_distinguish_success_from_observation_failure() {
         let tree = "### AccTree\n- textbox [e4]";
         let value = json!({"ok":true,"data":{"command":"web.snapshot","result":tree,"snapshot_file":"page.txt"}});
         let text = render(&value, OutputMode::Text);
         assert!(text.contains(tree));
-        assert!(text.contains("快照已保存: page.txt"));
+        assert!(text.contains("快照已保存: \"page.txt\""));
         let warning = json!({"ok":true,"data":{"command":"web.click","applied":true,
             "warning":{"message":"网页操作已成功，但后续快照获取失败","hint":"先运行 xbot-cli web snapshot；不要重复点击", "cause":{"message":"offline","data":{"raw":"HIDDEN"}}}}});
         let text = render(&warning, OutputMode::Text);

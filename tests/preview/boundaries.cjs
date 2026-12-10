@@ -46,7 +46,8 @@ async function main(){
   const fixture=await createFixture({boundaries:true});let opened;
   try{
     opened=await cli("web","open",fixture.url);
-    let snapshot=opened.snapshot;
+    assert.equal(opened.snapshot,undefined);
+    let snapshot=await cli("web","snapshot");
     report.frames=snapshot.frames.map(f=>({prefix:f.prefix,frame_id:f.frame_id,target_id:f.target_id,
       parent_id:f.parent_id,owner_ref:f.owner_ref,url:f.url}));
     assert.deepEqual(snapshot.frame_warnings,[]);
@@ -130,7 +131,8 @@ async function main(){
     pass("iframe-only navigation invalidates old refs; fresh snapshot recovers");
     const launched=await cli("web","click",ref(snapshot,"Open login popup"));
     assert.equal(launched.applied,true);
-    snapshot=launched.snapshot;
+    assert.equal(launched.snapshot,undefined);
+    snapshot=await cli("web","snapshot");
     if(!snapshot.elements.some(e=>e.name==="Input popup-")){
       await new Promise(resolve=>setTimeout(resolve,300));
       snapshot=await cli("web","snapshot");

@@ -60,7 +60,7 @@ try {
     const webData = JSON.parse(webPreview.stdout).data;
     assert.equal(webData.dry_run, true);
     assert.equal(webData.arguments.url, 'https://example.com/');
-    assert.equal(webData.snapshot_after, true);
+    assert.equal(webData.snapshot_after, false);
     assert.equal(webData.python_after, true);
     assert.equal(webPreview.stderr, '');
     const activatePreview = invokeShim(['win32', 'activate', '--hwnd', '0x7b', '--pid', '456', '--dry-run', '--json']);

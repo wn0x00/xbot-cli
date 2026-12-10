@@ -98,6 +98,16 @@ pub fn is_group(root: &Command, path: &[String]) -> bool {
 
 fn examples(path: &[&str]) -> &'static [&'static str] {
     match path {
+        ["selector"] => &[
+            "xbot-cli selector create e15 --name 创建预约 --group 业务按钮 --browser edge",
+            "xbot-cli selector update 创建预约 e15 --locator-mode xpath --browser edge",
+            "xbot-cli selector delete 测试元素 --group 测试分组",
+            "xbot-cli selector search 预约 --group 业务按钮",
+        ],
+        ["selector", "create"] => &["xbot-cli selector create e15 --name 测试元素 --group 测试分组"],
+        ["selector", "update"] => &["xbot-cli selector update 测试元素 e15", "xbot-cli selector update <元素ID> --name 新名称 --group 目标分组"],
+        ["selector", "delete"] => &["xbot-cli selector delete 测试元素 --group 测试分组"],
+        ["selector", "search"] => &["xbot-cli selector search 预约", "xbot-cli selector search --id <元素ID> --details --json"],
         [] => &[
             "xbot-cli info",
             "xbot-cli app list",
@@ -107,11 +117,19 @@ fn examples(path: &[&str]) -> &'static [&'static str] {
             "xbot-cli app list",
             "xbot-cli app open <app-id>",
             "xbot-cli app save",
-            "xbot-cli app sync",
+            "xbot-cli app exit",
         ],
-        ["app", "sync"] => &[
-            "xbot-cli app sync --expect-app <app-id> --dry-run --json",
-            "xbot-cli app sync --expect-app <app-id> --json",
+        ["app", "exit"] => &[
+            "xbot-cli app exit --expect-app <app-id> --dry-run --json",
+            "xbot-cli app exit --expect-app <app-id> --json",
+        ],
+        ["activity", "exit"] => &[
+            "xbot-cli activity exit --expect-app <activity-id> --dry-run --json",
+            "xbot-cli activity exit --expect-app <activity-id> --json",
+        ],
+        ["win32", "screenshot"] => &[
+            "xbot-cli win32 screenshot --hwnd <HWND> --pid <PID> --output window.png",
+            "xbot-cli win32 screenshot --hwnd <HWND> --pid <PID> --image-format jpeg --quality 85 --output window.jpg",
         ],
         ["activity"] => &[
             "xbot-cli activity list --page 2 --page-size 20 --json",

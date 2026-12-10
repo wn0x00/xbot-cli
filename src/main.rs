@@ -3,6 +3,7 @@ mod cli;
 mod maintenance;
 mod oapi;
 mod runtime;
+mod selector;
 mod studio;
 mod web;
 mod win32;
@@ -43,6 +44,9 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<CmdOut> {
         }
     }
     if let Group::Maintain(ref mut command) = group {
+        command.expected_app = cli.expect_app.clone();
+    }
+    if let Group::Selector(ref mut command) = group {
         command.expected_app = cli.expect_app.clone();
     }
     let plan = plan::prepare(group)?;
@@ -205,10 +209,20 @@ fn run(args: Vec<OsString>, terminal: bool) -> i32 {
         }
     };
     let mode = if !cli.json && cli.format == "auto" {
-        match cli.group.as_ref() {
-            Some(Group::Schema { .. }) => OutputMode::Json,
-            Some(Group::Version) => OutputMode::Text,
-            _ => output::resolve_mode(&cli.format, false, terminal),
+        if !cli.dry_run
+            && path.len() == 2
+            && matches!(path[0].as_str(), "web" | "win32")
+            && path[1] == "snapshot"
+        {
+            // Snapshot presentation is explicitly bounded for Agent readers,
+            // including subprocess pipes. Machine consumers opt into --json.
+            OutputMode::Text
+        } else {
+            match cli.group.as_ref() {
+                Some(Group::Schema { .. }) => OutputMode::Json,
+                Some(Group::Version) => OutputMode::Text,
+                _ => output::resolve_mode(&cli.format, false, terminal),
+            }
         }
     } else {
         output::resolve_mode(&cli.format, cli.json, terminal)
@@ -247,7 +261,11 @@ fn main() {
         );
     }));
     let terminal = std::io::stdout().is_terminal();
-    let code = run(std::env::args_os().collect(), terminal);
+    let args: Vec<OsString> = std::env::args_os().collect();
+    if let Some(code) = web::elevation::worker_entry(&args) {
+        std::process::exit(code);
+    }
+    let code = run(args, terminal);
     std::process::exit(code);
 }
 

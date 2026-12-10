@@ -61,9 +61,11 @@ async function main() {
     report.initial_response=data;
     assert.equal(data.python.status,"ready");
     assert.match(data.python.code,/mode="edge"|mode="chrome"/);
-    assert.ok(Array.isArray(data.snapshot.frames));
-    report.initial_snapshot = data.snapshot.result;
-    report.frame_warnings = data.snapshot.frame_warnings;
+    assert.equal(data.snapshot,undefined);
+    const initial = await cli("web","snapshot");
+    assert.ok(Array.isArray(initial.frames));
+    report.initial_snapshot = initial.result;
+    report.frame_warnings = initial.frame_warnings;
     async function test(label, command, args, validate, expected="ready") {
       // Each action obtains a fresh snapshot. Refs are not guessed.
       const snapshot=await cli("web","snapshot");

@@ -1,6 +1,7 @@
 //! Shell binding. A ref action never silently changes browser tabs.
 use crate::runtime::{BackendError, Res};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     fs,
@@ -174,6 +175,84 @@ pub fn save(
 
 pub fn clear(browser: Option<&str>) {
     if let Some(path) = path(browser) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+// Keep one captured view per bound tab. Paging never traverses or renumbers DOM.
+fn snapshot_path(pipe: &str, tab: i64, browser: Option<&str>) -> Option<PathBuf> {
+    if let Some(binding) = path(browser) {
+        return Some(binding.with_extension(format!("tab-{tab}.snapshot.json")));
+    }
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    (pipe, tab, browser).hash(&mut hash);
+    Some(
+        PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+            .join("xbot-cli")
+            .join("web-sessions")
+            .join(format!("explicit-{:016x}.snapshot.json", hash.finish())),
+    )
+}
+
+pub fn save_snapshot(
+    pipe: &str,
+    tab: i64,
+    browser: Option<&str>,
+    data: &Value,
+) -> std::io::Result<()> {
+    let path = snapshot_path(pipe, tab, browser)
+        .ok_or_else(|| std::io::Error::other("LOCALAPPDATA 不可用"))?;
+    fs::create_dir_all(path.parent().unwrap())?;
+    let temporary = path.with_extension(format!(
+        "{}-{}.tmp",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let result = (|| {
+        fs::write(
+            &temporary,
+            serde_json::to_vec(&json!({"pipe":pipe,"tab_id":tab,"updated":now(),"data":data}))?,
+        )?;
+        fs::rename(&temporary, &path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+        let _ = fs::remove_file(&path);
+    }
+    result
+}
+
+pub fn load_snapshot(pipe: &str, tab: i64, browser: Option<&str>) -> Res<Value> {
+    let missing = || {
+        BackendError::new("WEB_SNAPSHOT_MISSING", "当前标签页没有可展开的快照").with_hint(
+            "先运行 xbot-cli web snapshot；展开、分页和切换已有快照样式可携带 --snapshot <编号>",
+        )
+    };
+    let path = snapshot_path(pipe, tab, browser).ok_or_else(missing)?;
+    let bytes = fs::read(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            missing()
+        } else {
+            BackendError::new("WEB_SNAPSHOT_READ", error.to_string())
+        }
+    })?;
+    let cache: Value = serde_json::from_slice(&bytes).map_err(|_| missing())?;
+    if cache["pipe"] != pipe
+        || cache["tab_id"] != tab
+        || now().saturating_sub(cache["updated"].as_u64().unwrap_or(0)) > 24 * 3600
+        || !cache["data"]["snapshot_id"].is_string()
+    {
+        return Err(missing());
+    }
+    Ok(cache["data"].clone())
+}
+
+pub fn clear_snapshot(pipe: &str, tab: i64, browser: Option<&str>) {
+    if let Some(path) = snapshot_path(pipe, tab, browser) {
         let _ = fs::remove_file(path);
     }
 }
