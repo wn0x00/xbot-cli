@@ -21,4 +21,4 @@
 - 旧新定位命中同一实际 DOM 节点时只操作一次；不同可见目标须继续消歧。禁止 union 后取首项、无依据下标或捕获动作异常后换定位重放；隐藏副本排除，业务禁用状态不能绕过。
 - 点击前核对可见、启用、遮挡和当前页面状态。iframe/Shadow 按实际 SDK/CLI 协议处理，不拼成普通 XPath；closed ShadowRoot 等不支持情况明确说明。点击返回仍须核对业务效果。
 
-普通维护不依赖 maintain web、ROBULA+、专用页面契约或整套资产模板。已有明确采用专用维护接口的工程，按需见 [maintain-runtime 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md)；不因存在工具就要求所有任务走该流程。
+selector 修改前自动备份，每个应用保留最近 5 份 XML；成功清理中间文件，失败回执按 [元素库操作流程](../../xbot-cli/references/operations.md#selector-library) 对账。

@@ -1,27 +1,40 @@
-"""离线验证 CLI 内置导出的入口示例；不连接客户端。"""
+"""离线验证 CLI 内置的指令入口模板；不连接客户端。"""
 
 import unittest
 
 from pathlib import Path
 import types
+import sys
+from unittest.mock import patch
 
-skill_path = Path(__file__).resolve().parents[2] / "src/maintenance/assets/activity-example.py"
-source = skill_path.read_text(encoding="utf-8")
+template_path = Path(__file__).resolve().parents[2] / "src/studio/activity_entry.py"
+source = template_path.read_text(encoding="utf-8")
 activity_module = types.ModuleType("activity_example")
-exec(compile(source, str(skill_path), "exec"), activity_module.__dict__)
+activity_module.__file__ = "xbot_extensions/activity_example.py"
+activity_module.__package__ = "activity_fixture"
+xbot = types.ModuleType("xbot")
+xbot.print = print
+xbot.sleep = lambda _: None
+fixture = types.ModuleType("activity_fixture")
+package = types.ModuleType("activity_fixture.package")
+package.variables = types.ModuleType("variables")
+fixture.package = package
+with patch.dict(sys.modules, {"xbot": xbot, "activity_fixture": fixture,
+                              "activity_fixture.package": package}):
+    exec(compile(source, str(template_path), "exec"), activity_module.__dict__)
 
 
 class NormalizeTextTests(unittest.TestCase):
     def test_normal_and_empty_text(self):
         for text, expected in [(" 示例 ", "示例"), ("", ""), (" \t\n", ""), ("甲 乙", "甲 乙")]:
             with self.subTest(text=text):
-                self.assertEqual(activity_module.normalize_text(text), expected)
+                self.assertEqual(activity_module.business_function(text), expected)
 
     def test_invalid_values_are_rejected(self):
         for text in (None, False, 0, [], {}):
             with self.subTest(text=text):
                 with self.assertRaisesRegex(ValueError, "文本必须为字符串"):
-                    activity_module.normalize_text(text)
+                    activity_module.business_function(text)
 
     def test_main_writes_out_on_same_args(self):
         args = {"text": " 示例 ", "caller_context": {"keep": True}}
@@ -56,10 +69,23 @@ class NormalizeTextTests(unittest.TestCase):
         from unittest.mock import patch
 
         args = {"text": "调用方输入"}
-        with patch.object(activity_module, "normalize_text", return_value="已核验输出") as business:
+        with patch.object(activity_module, "business_function", return_value="已核验输出") as business:
             activity_module.main(args)
         business.assert_called_once_with("调用方输入")
         self.assertEqual(args["result"], "已核验输出")
+
+    def test_development_test_exits_before_main_can_repeat_the_business_call(self):
+        from unittest.mock import patch
+
+        args = {"text": "正式参数"}
+        with patch.object(activity_module, "__file__", "development/activity_example.py"), \
+             patch.object(activity_module, "business_function", return_value="示例结果") as business, \
+             patch.object(activity_module, "exit", side_effect=SystemExit, create=True), \
+             patch.object(activity_module, "print"):
+            with self.assertRaises(SystemExit):
+                activity_module.main(args)
+        business.assert_called_once_with("示例")
+        self.assertEqual(args, {"text": "正式参数"})
 
 
 if __name__ == "__main__":

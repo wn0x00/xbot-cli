@@ -170,9 +170,9 @@ xbot-cli selector delete "测试元素" --group "业务按钮"
 ```
 
 4. 新建默认 regular，更新未指定 --locator-mode 时沿用原模式；xpath 额外启用分段 XPath，常规路径保留。常规模式被 SDK 编译为 XPath 不表示启用了 XPath 定位。元素截图默认后台执行，不切换标签页、不抢焦点、不还原最小化窗口；失败直接报错，不自动改用前台截图。单元素留 32 CSS 像素边距，相似组截整页并标记全部匹配成员；红框使用 4px 小圆角，完成或失败后清理红框并恢复滚动和临时样式。iframe/open Shadow Root 保留上下文，不同文档不能合成相似组。
-5. 写操作自动保存已有编辑、原生 reload、回读及再次保存，无需 exit/open；工程外自动生成备份和阶段回执。出现新编辑、工程切换、运行任务或文件漂移时停止；核对 applied/phase/reloaded/readback_verified/persisted_verified，不能盲目重放已应用的新增。文件回读通过后仍需按业务目标验证定位。操作不发布。
+5. 写操作自动保存已有编辑、原生 reload、回读及再次保存，无需 exit/open。修改前自动备份 selectorsV2.xml 到 `%TEMP%/xbot-cli/selector-backups/<应用目录标识>/`，每个应用仅保留最近 5 份 `*.selectorsV2.backup.xml`，返回的 backup 为本次备份路径。成功后自动清理采集 JSON/PNG 和操作回执；search 成功不留文件。失败时在 `%TEMP%/xbot-cli/selector-errors/` 保留 JSON 回执，该目录最多保留最近 5 份，返回 receipt；先核对 applied/phase/reloaded/readback_verified/persisted_verified，不盲目重放已应用动作。正式元素截图保留在应用 `.dev/screenshot/`，用户提供的 --file 不会被清理。出现新编辑、工程切换、运行任务或文件漂移时停止；文件回读通过后仍需按业务目标验证定位。操作不发布。
 
-已有采集文件可用 `selector create --file capture.json --group <分组>` 或 `selector update <元素ID> --file capture.json`。仅导出采集文件仍用 web selector；离线工程继续支持 maintain selector import，其显式路径参数及原有保留规则不变。
+已有采集文件可用 `selector create --file capture.json --group <分组>` 或 `selector update <元素ID> --file capture.json`，输入文件归用户所有并保持原样。显式导出采集文件仍用 web selector，其 --output JSON/PNG 是用户请求的产物，不自动清理。元素库增删改查操作当前打开的应用。
 
 <a id="windows"></a>
 ## Windows 命令

@@ -9,6 +9,7 @@ import re
 import struct
 import subprocess
 import sys
+import time
 import uuid
 from xml.parsers import expat
 from xml.etree import ElementTree
@@ -266,16 +267,31 @@ def read_capture(file):
     return bundle, image, dimensions
 
 
-def apply_import(args):
-    bundle, image, dimensions = read_capture(args.file)
-    selector_id = args.id or str(uuid.uuid4())
-    image_name = str(uuid.uuid4()) + ".png"
-    image_rel = ".dev\\screenshot\\" + image_name
-    def planner(original):
-        return plan_import(original, bundle, selector_id, image_rel, args), dict(
-            id=selector_id, name=bundle["name"], locator_mode=bundle["locator_mode"],
-            expected_xpath=bundle["xpath_segments"])
-    return apply_transaction(args, planner, image, dimensions, image_name)
+BACKUP_LIMIT = 5
+
+
+def save_backup(args, root, original):
+    # Separate applications without storing an extra index or retaining receipts.
+    key = digest(os.path.normcase(str(root)).encode("utf-8"))[:24]
+    directory = Path(args.backup_root) / key
+    directory.mkdir(parents=True, exist_ok=True)
+    backup = directory / (str(time.time_ns()) + "-" + uuid.uuid4().hex + ".selectorsV2.backup.xml")
+    with backup.open("xb") as f:
+        f.write(original)
+        f.flush()
+        os.fsync(f.fileno())
+    return backup
+
+
+def prune_backups(backup):
+    # Only our completed XML backups in this application's directory are eligible.
+    files = sorted((p for p in backup.parent.glob("*.selectorsV2.backup.xml")
+                    if p.is_file() and not p.is_symlink()),
+                   key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+    keep = {backup, *[p for p in files if p != backup][:BACKUP_LIMIT - 1]}
+    for path in files:
+        if path not in keep:
+            path.unlink(missing_ok=True)
 
 
 def apply_transaction(args, planner, image=None, dimensions=None, image_name=None):
@@ -301,9 +317,7 @@ def apply_transaction(args, planner, image=None, dimensions=None, image_name=Non
             editor_session(args, opened=True, clean=True, check_runtime=False)
             original = store.read_bytes()
             modified, details = planner(original)
-    backup = out.with_name(out.stem + ".selectorsV2.backup.xml")
-    with backup.open("xb") as f:
-        f.write(original)
+    backup = save_backup(args, root, original)
     # Reserve the report before mutating the project; never overwrite a prior receipt.
     expected_xpath = details.pop("expected_xpath", None)
     report = dict(details, ok=False, applied=False, backup=str(backup),
@@ -312,15 +326,16 @@ def apply_transaction(args, planner, image=None, dimensions=None, image_name=Non
                   readback_verified=False, persisted_verified=False, phase="prepare")
     def receipt():
         out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    with out.open("x", encoding="utf-8") as f:
-        json.dump(report, f, ensure_ascii=False)
     image_file = images / image_name if image_name else None
-    if image_file:
-        report.update(screenshot=str(image_file), image_size=dimensions)
-        images.mkdir(parents=True, exist_ok=True)
     temp = store.with_name("selectorsV2." + str(uuid.uuid4()) + ".tmp")
-    applied, image_created = False, False
+    applied, image_created, reserved = False, False, False
     try:
+        with out.open("x", encoding="utf-8") as f:
+            reserved = True
+            json.dump(report, f, ensure_ascii=False)
+        if image_file:
+            report.update(screenshot=str(image_file), image_size=dimensions)
+            images.mkdir(parents=True, exist_ok=True)
         if image_file:
             with image_file.open("xb") as f:
                 image_created = True
@@ -371,12 +386,19 @@ def apply_transaction(args, planner, image=None, dimensions=None, image_name=Non
         return report
     except Exception as error:
         report.update(ok=False, applied=applied, error=str(error))
-        receipt()
+        if reserved:
+            receipt()
         raise
     finally:
         temp.unlink(missing_ok=True)
         if image_created and not applied:
             image_file.unlink(missing_ok=True)
+        try:
+            prune_backups(backup)
+        except OSError as error:
+            report["backup_cleanup_error"] = str(error)
+            if reserved:
+                receipt()
 
 
 class SelectorError(ValueError):
@@ -587,8 +609,8 @@ def direct_operation(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=["import", "create", "update", "delete", "search"])
-    for name in ("cli", "out"):
+    parser.add_argument("operation", choices=["create", "update", "delete", "search"])
+    for name in ("cli", "out", "backup-root"):
         parser.add_argument("--" + name, required=True)
     for name in ("file", "app-dir", "app-id", "target", "name", "expect-app", "query", "browser", "locator-mode"):
         parser.add_argument("--" + name)
@@ -600,15 +622,10 @@ def main():
     parser.add_argument("--offset", type=int, default=0)
     args = parser.parse_args()
     try:
-        if args.operation == "import":
-            require(args.file and args.app_dir and args.app_id, "import 需要 file、app-dir 和 app-id")
-            require(bool(args.id) != bool(args.group), "新增指定 --group，更新指定 --id")
-            report = apply_import(args)
-        else:
-            report = direct_operation(args)
+        report = direct_operation(args)
         print(json.dumps(dict(ok=True, report=report), ensure_ascii=False))
     except Exception as error:
-        print(json.dumps(dict(ok=False, error=dict(code=getattr(error, "code", "SELECTOR_IMPORT_FAILED" if args.operation == "import" else "SELECTOR_OPERATION_FAILED"), message=str(error))), ensure_ascii=False), file=sys.stderr)
+        print(json.dumps(dict(ok=False, error=dict(code=getattr(error, "code", "SELECTOR_OPERATION_FAILED"), message=str(error))), ensure_ascii=False), file=sys.stderr)
         sys.exit(1)
 
 

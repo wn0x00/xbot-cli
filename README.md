@@ -22,9 +22,8 @@
 - **Web 浏览器自动化**：驱动影刀插件，支持快照、`ref` 交互、XPath 与等价影刀 Python 代码生成。
 - **Windows 桌面自动化**：窗口搜索、企微与影刀原生元素树激活、UIA 快照及基于实时控件校验的桌面交互。
 - **企业开放平台（可选）**：`oapi` 支持 Windows DPAPI 加密保存凭据与自动刷新 Token，离线内置 44 个 Open API 契约。
-- **内置维护工具**：`xbot-cli maintain` 提供元数据检查、定位分析与修复提议、Windows 单控件维护；模板和应用模块通过 `maintain export` 获取。详见 [维护命令](docs/maintain-runtime.md)。
-- **元素库直接操作**：`selector create/update/delete/search` 默认操作当前应用，支持分组名称或 ID，自动采集定位与截图、保存并刷新编辑器。
-- **内置 Agent Skill**：`xbot-cli install --skills` 从当前可执行文件安装 CLI 手册、指令开发与指令维护三份 Skill，无需实时读取 GitHub；Skills 仅保留规范和流程，不安装代码或脚本；开发维护保护已有编码、名称、开关及分组，并检查新增指令与参数的文案和面板。
+- **元素库直接操作**：`selector create/update/delete/search` 默认操作当前应用，支持分组名称或 ID，自动采集定位与截图、保存并刷新编辑器；成功清理中间文件，每个应用保留最近 5 份 XML 备份，失败保留回执。
+- **内置 Agent Skill**：`xbot-cli install --skills` 从当前可执行文件安装 CLI 手册、指令开发与指令维护三份 Skill，无需实时读取 GitHub；Skills 仅包含规范和流程，不安装代码模板或可执行辅助脚本。指令集中 `flow create <name> --kind code` 自动初始化业务/测试/main 和 In/Out 参数；开发维护保护已有编码、名称、开关及分组，并检查新增指令与参数的文案和面板。
 
 ## 安装与升级
 

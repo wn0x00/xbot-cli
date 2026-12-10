@@ -1,4 +1,4 @@
-//! 纯文档 Skill 安装；可执行实现由 CLI 模块内置。
+//! 安装规范与流程；实际操作及模块初始化由 CLI 内置。
 
 use std::fs;
 use std::path::{Path, PathBuf};

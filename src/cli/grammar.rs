@@ -50,8 +50,6 @@ pub(crate) enum Group {
     /// 已发布应用的运行任务,默认使用客户端通道
     #[command(subcommand)]
     Task(TaskSub),
-    /// CLI 内置的元数据检查、定位维护及模板/应用模块导出
-    Maintain(crate::maintenance::cli::Maintenance),
     /// 当前打开应用的元素库：新增、修改、删除及按分组搜索
     Selector(crate::selector::Selector),
     /// 网页操作:打开、快照、点击、填写与导航
@@ -491,8 +489,11 @@ pub(crate) enum FlowSub {
     },
     /// 列出流程
     List,
-    /// 新建 CodeFlow 或 VisualFlow
-    #[command(alias = "new")]
+    /// 新建流程；指令集 CodeFlow 自动初始化业务/测试/main 和 In/Out
+    #[command(
+        alias = "new",
+        long_about = "新建 CodeFlow 或 VisualFlow。\n指令集中新建的 CodeFlow 自动写入带使用提醒的业务函数、开发测试函数和 main(args)，并声明 text(In str)/result(Out str)；创建后按实际业务维护源码、参数及面板。普通应用和 VisualFlow 使用客户端默认内容。\n初始化失败会返回已创建的 flow_id，先回读补齐，不要重复创建。"
+    )]
     Create {
         name: String,
         #[arg(long, value_parser = ["code", "visual"], default_value = "code")]

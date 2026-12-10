@@ -48,7 +48,7 @@ xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动�
 
 - 重新运行会强制覆盖已安装的内置 Skill 目录（同时清理旧版残留文件，无需额外传 `--yes`）。
 - 检测到旧版 `xbot-app-dev` / `xbot-development-standards` / `xbot-cli-doc` 目录时，会自动整目录备份到 `.agents/skill-backups/` 后再安装。
-- Skills 仅安装规范、操作流程及根目录元数据，不包含代码或脚本。元数据/定位能力通过 `xbot-cli maintain` 执行，模板和应用模块用 `maintain resources/export` 获取，详见 [内置维护能力](maintain-runtime.md)。完整调用对照见 [影刀公共 Flow 指令 → xbot Python 调用对应清单](xbot-visual-to-xbot.md)。
+- Skills 仅安装规范、操作流程及根目录元数据，不安装代码模板或可执行辅助脚本。指令入口和流程参数由 CLI 在创建指令 CodeFlow 时自动初始化；元数据由 Agent 按规程核对，元素库使用 selector。完整调用对照见 [影刀公共 Flow 指令 → xbot Python 调用对应清单](xbot-visual-to-xbot.md)。
 - 未经用户明确允许不得修改已有指令 / 模块的名称、启用状态或分组；已有指令编码禁止修改，即使用户要求也须拒绝并提醒“已发布指令修改指令编码将影响线上调用”。新增指令或任一 In/Out 参数，必须完善指令描述、参数声明、中文 label / 说明和动作描述，并验证真实面板、保存及完整重开。
 - 每份 Skill 的 `openai.yaml` 保存在根目录并注释用途，不建立 `agents/` 子目录；Codex 标准 UI 元数据路径为 `agents/openai.yaml`，根目录配置不保证自动加载。
 
@@ -141,6 +141,10 @@ xbot-cli flow verify hello --timeout 600 --expect-app <app-id> --json
 xbot-cli flow wait <run-id> --timeout 600 --expect-app <app-id> --json
 xbot-cli flow logs <run-id> --expect-app <app-id> --json
 ```
+
+当前工程为指令集时，`flow create <name> --kind code` 自动写入含使用提醒的 `business_function`、`test_business_function` 和 `main(args)`，并声明 `text`（In str，默认空字符串）和 `result`（Out str）。开发测试在非扩展环境执行示例并以 `exit()` 结束，正式扩展环境跳过测试、读取流程参数并写回同一个 args。创建不会运行测试或业务；用返回的 `flow_id` 回读后按实际业务修改源码、参数和面板。普通应用及 VisualFlow 保留客户端默认内容，已有模块不会被套用模板。
+
+初始化失败返回 `FLOW_INITIALIZATION_FAILED`、已创建的 `flow_id`、阶段和写入进度；当前阶段结果可能未知，先回读补齐，不能重复创建。`--dry-run` 离线展示按工程类型初始化的规则，不读取客户端。
 
 ### 流程 In/Out 参数（`flow params`）
 
@@ -244,9 +248,9 @@ xbot-cli selector delete "测试元素" --group "业务按钮"
 
 create/update 可用 `--file query.json` 代替 ref 读取已有采集文件。update/delete 接受元素 ID 或完整名称；update 的 --name 显式改名、--group 移动分组，未提供时保留原值。delete/search 的 --group 限定查找范围。新建默认 regular，更新沿用原定位模式，--locator-mode 可显式切换。search 支持关键词、--id、--limit/--offset 和 --details，查询最近保存的元素库；若存在未保存修改会明确提示。
 
-写操作在工程外自动创建备份和阶段回执；出现新编辑、切换工程、运行任务或文件漂移时停止。回执的 applied/phase/reloaded/readback_verified/persisted_verified 区分写入、刷新、回读及持久化，部分失败先核对，不能盲目重放。操作不发布，也不返回元素快照。
+写操作修改前自动备份 selectorsV2.xml 到 `%TEMP%/xbot-cli/selector-backups/<应用目录标识>/`，每个应用保留最近 5 份 `*.selectorsV2.backup.xml`，成功结果返回 backup 路径。成功后清理采集 JSON/PNG 和操作回执；search 成功不留文件。失败时在 `%TEMP%/xbot-cli/selector-errors/` 保留回执并返回 receipt，该目录最多保留最近 5 份；先核对 applied/phase/reloaded/readback_verified/persisted_verified，不能盲目重放。正式截图保留在应用 `.dev/screenshot/`，用户提供的 --file 原样保留。出现新编辑、切换工程、运行任务或文件漂移时停止。操作不发布，也不返回元素快照。
 
-离线导入仍支持 `maintain selector import --file query.json --app-dir <xbot_robot> --app-id <app-id> --group <Web分组ID> --out receipt.json`；旧接口按 ID 更新时以 --id 代替 --group 且不改名换组。不同文档的相似组、缩放/变换 iframe、自定义 XML namespace 和不可完整截图会明确拒绝。
+已有采集文件通过 `selector create --file query.json --group <Web分组>` 或 `selector update <元素ID> --file query.json` 导入当前打开的应用；显式 web selector --output 导出的 JSON/PNG 是用户请求的产物，不自动删除。不同文档的相似组、缩放/变换 iframe、自定义 XML namespace 和不可完整截图会明确拒绝。
 
 - 仅 `web snapshot` 返回快照；open/active、导航及控件操作均不自动采集。`--no-python` 可省略等价代码；旧 `--no-snapshot` 仍可接收，但已无须填写。
 - `web open` 优先复用在线浏览器；未连接且未指定 `--browser` 时，优先启动支持 Web 的系统默认浏览器，再选 Chrome/Edge 或已注册浏览器。指定浏览器则仅启动该目标；显式 `XBOT_WEB_PIPE` 和 `cef` 保留原连接方式。

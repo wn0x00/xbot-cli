@@ -1,6 +1,5 @@
 //! xbot-cli: parse -> prepare -> guard -> execute -> structured output.
 mod cli;
-mod maintenance;
 mod oapi;
 mod runtime;
 mod selector;
@@ -42,9 +41,6 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<CmdOut> {
                 "--expect-app 必须是应用 UUID",
             ));
         }
-    }
-    if let Group::Maintain(ref mut command) = group {
-        command.expected_app = cli.expect_app.clone();
     }
     if let Group::Selector(ref mut command) = group {
         command.expected_app = cli.expect_app.clone();

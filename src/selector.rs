@@ -1,4 +1,6 @@
 //! Direct element-library operations; the embedded worker owns guarded persistence.
+mod worker;
+
 use clap::{Args, Subcommand};
 use serde_json::{json, Value};
 use std::ffi::OsString;
@@ -90,30 +92,19 @@ pub(crate) enum SelectorSub {
 }
 
 pub(crate) struct PreparedSelector {
-    worker: crate::maintenance::PreparedMaintenance,
+    args: Vec<OsString>,
+    python: OsString,
+    timeout: u64,
+    preview: Value,
 }
 
 impl PreparedSelector {
     pub fn preview(&self) -> Value {
-        self.worker.preview.clone()
+        self.preview.clone()
     }
 
     pub fn execute(self) -> Res<CmdOut> {
-        let (data, _) = self.worker.execute().map_err(|mut error| {
-            if let Some(data) = error
-                .data
-                .as_ref()
-                .filter(|data| data["report"].is_object())
-            {
-                let mut report = data["report"].clone();
-                report["receipt"] = data["file"].clone();
-                error.data = Some(report);
-            }
-            error
-        })?;
-        let mut report = data["report"].clone();
-        report["receipt"] = data["file"].clone();
-        Ok((report, vec![]))
+        worker::execute(self.args, &self.python, self.timeout)
     }
 }
 
@@ -230,15 +221,17 @@ pub(crate) fn prepare(command: Selector) -> Res<PreparedSelector> {
     }
     let preview = json!({"action":action,"target":{"app":"current_at_execution"},
         "arguments":args.iter().map(|s|s.to_string_lossy()).collect::<Vec<_>>(),
-        "effects":if action=="selector.search" {json!(["read","write_receipt"])} else {
+        "effects":if action=="selector.search" {json!(["read"])} else {
             json!(["read","capture_when_refs","save_existing_edits","write_selector_store","write_new_files","reload_studio","save_and_verify"])
         },"snapshot_after":false});
     Ok(PreparedSelector {
-        worker: crate::maintenance::prepare_selector(
-            args,
-            command.python,
-            command.timeout,
-            preview,
-        )?,
+        args,
+        python: command
+            .python
+            .map(Into::into)
+            .or_else(|| std::env::var_os("XBOT_UIA_PYTHON"))
+            .unwrap_or_else(|| "python".into()),
+        timeout: command.timeout,
+        preview,
     })
 }

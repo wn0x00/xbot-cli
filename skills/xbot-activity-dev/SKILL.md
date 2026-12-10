@@ -70,7 +70,7 @@ Flow 转 Code 或查询可视化指令对应写法时，按原 `name` / `xbot_vi
 
 正式路径读取 In、调用业务函数、将已声明 Out 写回**原 args**；Python return 不能代替 Flow Out。仅 args 为 None 时创建容器，不用 `args or {}` 替换空容器。main 直接 `args.get("name")`，不加第二默认值、or/setdefault 或缺值分支填样例，必填非法由业务函数报错。
 
-需要最小入口与参数模板时，使用 `xbot-cli maintain export activity-example` 和 `activity-parameters`，分别通过 `--out` 导出到工程外新文件。导出内容仅演示基础入口和参数读写，接入指令模块前须按本节补齐测试函数、环境判断、exit() 及 main 的测试调用；模板用途和使用步骤见 [maintain-runtime 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md)，不将模板视为面板验收证据。
+指令集中用 `flow create <name> --kind code` 新建模块，CLI 自动写入带使用提醒的业务/测试/main 初始源码及 `text`（In str）/`result`（Out str）参数；随后回读并按真实业务替换示范函数、维护参数和默认值。初始化失败用返回的 flow_id 检查并补齐，不重复创建。已有模块只维护原内容，不重新套模板；新增指令或参数仍须完成文案、面板及正式入口验收。
 
 业务实现遵循“校验 → 确认对象 → 动作 → 核验结果”，说明副作用与限制，不在 import 执行业务。仅有职责或复用需要时拆相对导入模块，关键阶段用必要中文目的注释，不机械逐行注释。
 

@@ -1,4 +1,4 @@
-"""Surgical selector imports: modes, identity, drift and save/reload/readback."""
+"""Guarded selector CRUD: modes, identity, backup retention and save/reload/readback."""
 import argparse
 import base64
 import importlib.util
@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 import zlib
 
-SOURCE = Path(__file__).resolve().parents[1] / "src/maintenance/assets/selector-store.py"
+SOURCE = Path(__file__).resolve().parents[1] / "src/selector/store.py"
 spec = importlib.util.spec_from_file_location("selector_store", SOURCE)
 store = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(store)
@@ -44,12 +44,19 @@ class SelectorStoreTests(unittest.TestCase):
                            path=[dict(name="button", selected=True, attributes=[dict(name="aria-label", value='A & "B"\nC', required=True, operator="equal")])],
                            xpath_segments=['//button[@id="new"]'], screenshot=dict(image_base64=base64.b64encode(png()).decode()))
         self.args = argparse.Namespace(app_dir=str(self.app), app_id="app-id", file=str(self.root / "capture.json"),
-                                       out=str(self.root / "receipt.json"), group="group", id=None, cli="cli")
+                                       out=str(self.root / "receipt.json"), group="group", id=None, cli="cli",
+                                       backup_root=str(self.root / "backups"))
 
     def apply(self):
         Path(self.args.file).write_text(json.dumps(self.bundle), encoding="utf-8")
+        bundle, image, dimensions = store.read_capture(self.args.file)
+        selector_id = self.args.id or "new-id"
+        image_name = "test-image.png"
+        def planner(original):
+            return store.plan_import(original, bundle, selector_id, ".dev\\screenshot\\" + image_name, self.args), dict(
+                id=selector_id, name=bundle["name"], locator_mode=bundle["locator_mode"], expected_xpath=bundle["xpath_segments"])
         with patch.object(store, "editor_session", return_value=None) as closed:
-            report = store.apply_import(self.args)
+            report = store.apply_transaction(self.args, planner, image, dimensions, image_name)
             self.assertEqual(closed.call_count, 2)
         return report
 
@@ -131,15 +138,16 @@ class SelectorStoreTests(unittest.TestCase):
 
     def test_refuses_busy_editor_and_concurrent_store_changes(self):
         Path(self.args.file).write_text(json.dumps(self.bundle), encoding="utf-8")
+        def planner(original): return original + b"\n", {}
         with patch.object(store, "editor_session", side_effect=ValueError("editor busy")):
-            with self.assertRaisesRegex(ValueError, "editor busy"): store.apply_import(self.args)
+            with self.assertRaisesRegex(ValueError, "editor busy"): store.apply_transaction(self.args, planner)
         self.assertEqual(self.file.read_bytes(), self.original)
         calls = []
         def drift(*_, **__):
             calls.append(1)
             if len(calls) == 2: self.file.write_bytes(self.original + b"\n<!-- concurrent -->")
         with patch.object(store, "editor_session", side_effect=drift):
-            with self.assertRaisesRegex(ValueError, "发生变化"): store.apply_import(self.args)
+            with self.assertRaisesRegex(ValueError, "发生变化"): store.apply_transaction(self.args, planner, png(), (1, 1), "drift.png")
         self.assertTrue(self.file.read_bytes().endswith(b"<!-- concurrent -->"))
         self.assertFalse(list((self.app / ".dev/screenshot").glob("*.png")))
 
@@ -164,7 +172,9 @@ class SelectorStoreTests(unittest.TestCase):
         with patch.object(store, "editor_session", return_value={"has_unsaved_changes":True}), \
              patch.object(store, "verify_open_directory"), patch.object(store, "cli_call", side_effect=save), \
              patch.object(store, "native", side_effect=[{"success":True}, {"result":[dict(success=True,name="new",xpath=self.bundle["xpath_segments"])]}]) as native:
-            report = store.apply_import(self.args)
+            report = store.apply_transaction(self.args, lambda original: (
+                store.plan_import(original, self.bundle, "new-id", "new.png", self.args),
+                dict(name="new", expected_xpath=self.bundle["xpath_segments"])))
         self.assertEqual(len(saves), 2)
         self.assertEqual(Path(report["backup"]).read_bytes(), saved_original)
         self.assertEqual([c.args[1] for c in native.call_args_list], ['xbot-bash app reload', 'xbot-bash selector get --name "new"'])
@@ -179,7 +189,8 @@ class SelectorStoreTests(unittest.TestCase):
             return {"has_unsaved_changes":False}
         with patch.object(store, "editor_session", side_effect=session), patch.object(store, "verify_open_directory"), \
              patch.object(store, "native") as native:
-            with self.assertRaisesRegex(ValueError, "new unsaved edits"): store.apply_import(self.args)
+            with self.assertRaisesRegex(ValueError, "new unsaved edits"):
+                store.apply_transaction(self.args, lambda original: (original + b"\n", {}), png(), (1, 1), "partial.png")
         native.assert_not_called()
         report = json.loads(Path(self.args.out).read_text("utf-8"))
         self.assertTrue(report["applied"])
@@ -196,7 +207,9 @@ class SelectorStoreTests(unittest.TestCase):
                 with patch.object(store, "editor_session", return_value={"has_unsaved_changes":False}), \
                      patch.object(store, "verify_open_directory"), patch.object(store, "native", side_effect=result), \
                      patch.object(store, "cli_call") as save:
-                    with self.assertRaises((RuntimeError, ValueError)): store.apply_import(self.args)
+                    with self.assertRaises((RuntimeError, ValueError)):
+                        store.apply_transaction(self.args, lambda original: (original + b"\n", dict(
+                            name="new", expected_xpath=self.bundle["xpath_segments"])), png(), (1, 1), "partial.png")
                 save.assert_not_called()
                 report = json.loads(Path(self.args.out).read_text("utf-8"))
                 self.assertTrue(report["applied"])
@@ -359,7 +372,7 @@ class SelectorStoreTests(unittest.TestCase):
             return {}
         with patch.object(store, "cli_call", side_effect=cli), patch.object(store, "verify_open_directory"), \
              patch.object(store, "native", side_effect=[{}, dict(result=[dict(success=True, name="new", xpath=self.bundle["xpath_segments"])])]):
-            store.apply_import(self.args)
+            store.apply_transaction(self.args, lambda original: (original + b"\n", dict(name="new")))
         self.assertEqual(calls.count(("state",)), 3)
         self.assertEqual(calls.count(("app", "current")), 4)
 
@@ -422,6 +435,58 @@ class SelectorStoreTests(unittest.TestCase):
         self.assertEqual(command[command.index("--name") + 1], "old")
         self.assertEqual(command[command.index("--browser") + 1], "edge")
         self.assertTrue(report["persisted_verified"])
+
+    def test_backup_retention_keeps_only_five_latest_originals_and_ignores_other_files(self):
+        backups = []
+        for number in range(8):
+            original = self.original + ("\n<!-- %d -->" % number).encode()
+            backup = store.save_backup(self.args, self.app, original)
+            backups.append((backup, original))
+            store.prune_backups(backup)
+        directory = backups[-1][0].parent
+        self.assertEqual(set(directory.glob("*.selectorsV2.backup.xml")), {p for p, _ in backups[-5:]})
+        for path, original in backups[-5:]:
+            self.assertEqual(path.read_bytes(), original)
+        unrelated = directory / "user.xml"
+        unrelated.write_bytes(b"keep")
+        store.prune_backups(backups[-1][0])
+        self.assertEqual(unrelated.read_bytes(), b"keep")
+
+    def test_backup_retention_is_scoped_to_the_actual_application_directory(self):
+        other = self.root / "another-app"
+        other.mkdir()
+        prior = store.save_backup(self.args, other, b"other application")
+        for number in range(8):
+            backup = store.save_backup(self.args, self.app, self.original)
+            store.prune_backups(backup)
+        self.assertEqual(prior.read_bytes(), b"other application")
+        self.assertNotEqual(prior.parent, backup.parent)
+
+    def test_backup_limit_also_applies_when_reload_fails_and_receipts_keep_the_outcome(self):
+        for number in range(8):
+            self.args.out = str(self.root / ("failure-%d.json" % number))
+            with patch.object(store, "editor_session", return_value=dict(has_unsaved_changes=False)), \
+                 patch.object(store, "verify_open_directory"), \
+                 patch.object(store, "native", side_effect=RuntimeError("reload timeout")):
+                with self.assertRaisesRegex(RuntimeError, "reload timeout"):
+                    store.apply_transaction(self.args, lambda original: (original + b"\n", dict(name="old")))
+            report = json.loads(Path(self.args.out).read_text("utf-8"))
+            self.assertTrue(report["applied"])
+            self.assertFalse(report["ok"])
+            self.assertEqual(report["phase"], "reload")
+        self.assertEqual(len(list(Path(report["backup"]).parent.glob("*.selectorsV2.backup.xml"))), 5)
+        self.assertTrue(Path(report["backup"]).is_file())
+
+    def test_receipt_reservation_failure_does_not_overwrite_it_or_skip_backup_retention(self):
+        out = Path(self.args.out)
+        out.write_bytes(b"existing receipt")
+        for number in range(8):
+            with patch.object(store, "editor_session", return_value=None):
+                with self.assertRaises(FileExistsError):
+                    store.apply_transaction(self.args, lambda original: (original + b"\n", dict(name="old")))
+        self.assertEqual(out.read_bytes(), b"existing receipt")
+        self.assertEqual(self.file.read_bytes(), self.original)
+        self.assertEqual(len(list(Path(self.args.backup_root).glob("*/*.selectorsV2.backup.xml"))), 5)
 
 
 if __name__ == "__main__": unittest.main()

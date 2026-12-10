@@ -212,6 +212,152 @@ fn flows() -> Value {
     tool(json!({"flows":[{"flow_id":"main","flow_name":"主流程","flow_kind":"visual"}]}))
 }
 
+fn activity_create_server(fail_stage: &'static str) -> Server {
+    Server::modern(move |args| {
+        let command = args["command"].as_str().unwrap();
+        match command {
+            "xbot-bash app info" => tool(json!({"app":{
+                "app_id":"11111111-1111-1111-1111-111111111111", "robot_type":"activity"
+            }})),
+            "xbot-bash flow create --name \"example\" --kind \"code\"" => {
+                if fail_stage == "identity" {
+                    tool(json!({"success":true}))
+                } else {
+                    tool(json!({"flow_id":"new_flow_id","flow_name":"example"}))
+                }
+            }
+            "xbot-bash flow list" => tool(json!({"flows":[
+                {"flow_id":"existing","flow_name":"example","flow_kind":"code"},
+                {"flow_id":"new_flow_id","flow_name":"example","flow_kind":"code"}
+            ]})),
+            "xbot-bash flow write --flow \"new_flow_id\" --stdin" => {
+                assert_eq!(
+                    args["stdin"],
+                    include_str!("../src/studio/activity_entry.py")
+                );
+                if fail_stage == "code" {
+                    json!({"isError":true,"content":[{"type":"text","text":"write failed"}]})
+                } else {
+                    tool(json!({"success":true,"static_check":{"errors":[]}}))
+                }
+            }
+            "xbot-bash flow parameter list --flow \"new_flow_id\"" => tool(json!({"items":[]})),
+            command
+                if command.starts_with("xbot-bash flow parameter set --flow \"new_flow_id\"") =>
+            {
+                assert!(command.contains("--name \"text\" --direction \"In\" --type \"str\" --value-kind \"Text\" --value \"\" --description"));
+                assert!(command.contains("--name \"result\" --direction \"Out\" --type \"str\""));
+                assert!(
+                    !command.contains("示例"),
+                    "development input must not become a formal default"
+                );
+                if fail_stage == "parameters" {
+                    json!({"isError":true,"content":[{"type":"text","text":"parameter write failed"}]})
+                } else {
+                    tool(json!({"success":true}))
+                }
+            }
+            other => panic!("unexpected command {other}; creation must not run business code"),
+        }
+    })
+}
+
+#[test]
+fn activity_code_creation_initializes_only_the_returned_module_and_its_parameters() {
+    let _guard = PARAMETER_TEST_LOCK.lock().unwrap();
+    let server = activity_create_server("");
+    let output = invoke(&server, &["flow", "create", "example"], None);
+    let value = payload(&output);
+    assert!(output.status.success(), "{value}");
+    assert_eq!(value["data"]["flow_id"], "new_flow_id");
+    assert_eq!(value["data"]["code_written"], true);
+    assert_eq!(value["data"]["parameters_written"], true);
+    assert_eq!(value["data"]["runtime_verified"], false);
+    assert_eq!(value["data"]["static_errors"], json!([]));
+}
+
+#[test]
+fn activity_initialization_failure_keeps_created_identity_and_never_recreates_or_runs() {
+    let _guard = PARAMETER_TEST_LOCK.lock().unwrap();
+    for stage in ["identity", "code", "parameters"] {
+        let server = activity_create_server(stage);
+        let output = invoke(&server, &["flow", "create", "example"], None);
+        let value = payload(&output);
+        assert!(!output.status.success(), "{value}");
+        assert_eq!(value["error"]["retryable"], false);
+        assert_eq!(value["data"]["applied"], true);
+        if stage == "identity" {
+            assert_eq!(value["error"]["code"], "FLOW_CREATE_UNKNOWN");
+        } else {
+            assert_eq!(value["error"]["code"], "FLOW_INITIALIZATION_FAILED");
+            assert_eq!(value["data"]["stage"], stage);
+            assert_eq!(value["data"]["progress"]["flow_id"], "new_flow_id");
+            assert_eq!(
+                value["data"]["progress"]["code_written"],
+                if stage == "parameters" {
+                    json!(true)
+                } else {
+                    Value::Null
+                }
+            );
+        }
+        let commands: Vec<_> = server
+            .log()
+            .iter()
+            .filter_map(|r| {
+                r.body["params"]["arguments"]["command"]
+                    .as_str()
+                    .map(str::to_owned)
+            })
+            .collect();
+        assert_eq!(
+            commands
+                .iter()
+                .filter(|c| c.contains("flow create"))
+                .count(),
+            1
+        );
+        if stage != "parameters" {
+            assert!(!commands.iter().any(|c| c.contains("flow parameter set")));
+        }
+    }
+}
+
+#[test]
+fn ordinary_apps_and_visual_flows_keep_client_defaults_and_missing_type_cannot_create_code() {
+    for (robot_type, kind) in [("app", "code"), ("activity", "visual"), ("", "code")] {
+        let server = Server::modern(move |args| {
+            let command = args["command"].as_str().unwrap();
+            if command == "xbot-bash app info" {
+                tool(
+                    json!({"app":{"app_id":"11111111-1111-1111-1111-111111111111", "robot_type":robot_type}}),
+                )
+            } else {
+                assert!(!robot_type.is_empty());
+                assert_eq!(
+                    command,
+                    format!("xbot-bash flow create --name \"example\" --kind \"{kind}\"")
+                );
+                tool(json!({"flow_id":"new_flow_id","flow_name":"example"}))
+            }
+        });
+        let output = invoke(
+            &server,
+            &["flow", "create", "example", "--kind", kind],
+            None,
+        );
+        assert_eq!(
+            output.status.success(),
+            !robot_type.is_empty(),
+            "{}",
+            payload(&output)
+        );
+        if robot_type.is_empty() {
+            assert_eq!(payload(&output)["error"]["code"], "MCP_BAD_RESPONSE");
+        }
+    }
+}
+
 #[test]
 fn python_packages_use_legacy_objects_for_list_install_and_uninstall() {
     for (args, expected) in [

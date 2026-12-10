@@ -90,6 +90,22 @@ fn json_error(args: &[&str]) -> Value {
 }
 
 #[test]
+fn removed_maintain_command_is_absent_from_discovery_and_rejected() {
+    let root = json_success(&invoke(&["schema"]));
+    let names = root["data"]["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|command| command["name"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert!(names.contains(&"selector"));
+    assert!(!names.contains(&"maintain"));
+    json_error(&["maintain", "resources", "--json"]);
+    let search = json_success(&invoke(&["schema", "selector", "search"]));
+    assert_eq!(search["data"]["effects"], serde_json::json!(["read"]));
+}
+
+#[test]
 fn bare_groups_print_bounded_text_help_even_when_piped() {
     for (args, child) in [
         (vec![], "info"),
@@ -282,6 +298,25 @@ fn piped_business_output_is_json_and_explicit_text_is_readable() {
     explicit.truncate(args.len());
     explicit.extend(["--format", "auto"]);
     assert_eq!(json_success(&invoke(&explicit)), value);
+}
+
+#[test]
+fn flow_creation_preview_reports_conditional_initialization_without_a_client() {
+    for (kind, expected) in [
+        ("code", "activity_entry_and_parameters_if_activity"),
+        ("visual", "client_default"),
+    ] {
+        let value = json_success(&invoke(&[
+            "flow",
+            "create",
+            "example",
+            "--kind",
+            kind,
+            "--dry-run",
+        ]));
+        assert_eq!(value["data"]["arguments"]["initialization"], expected);
+        assert_eq!(value["data"]["validation"]["runtime"], "not_checked");
+    }
 }
 
 #[test]

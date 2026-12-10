@@ -19,16 +19,15 @@ fn created_flow_id(response: &Value, name: &str) -> Res<String> {
         .or_else(|| response.get("flows"))
         .and_then(Value::as_array);
     let selected = flows.and_then(|flows| {
-        flows
+        let matches: Vec<_> = flows
             .iter()
-            .find(|flow| flow.get("flow_name").and_then(Value::as_str) == Some(name))
-            .or_else(|| {
-                if flows.len() == 1 && flows[0].get("flow_name").is_none() {
-                    flows.first()
-                } else {
-                    None
-                }
-            })
+            .filter(|flow| flow.get("flow_name").and_then(Value::as_str) == Some(name))
+            .collect();
+        match matches.as_slice() {
+            [flow] => Some(*flow),
+            [] if flows.len() == 1 && flows[0].get("flow_name").is_none() => flows.first(),
+            _ => None,
+        }
     });
     selected
         .and_then(|flow| flow.get("flow_id"))
@@ -52,13 +51,49 @@ fn created_flow_id(response: &Value, name: &str) -> Res<String> {
 }
 
 pub fn flow_new(name: &str, kind: &str) -> Res<CmdOut> {
-    runtime::require_current_edit_mode()?;
+    let info = runtime::mcp("app.get_info", json!({}), 30)?;
+    let app_id = runtime::app_id_from_info(&info)?;
+    runtime::require_edit_mode(Some(&app_id))?;
+    let initialize = activity_entry_required(kind, &info)?;
     let r = runtime::mcp(
         "app.create_flow",
         json!({"flows": [{"flow_name": name, "kind": kind}]}),
         130,
     )?;
     let fid = created_flow_id(&r, name)?;
+    if initialize {
+        let mut progress = json!({
+            "created":r, "app_id":app_id, "flow_id":fid,
+            "template":"activity", "code_written":false, "parameters_written":false,
+            "runtime_verified":false
+        });
+        progress["code_written"] = Value::Null;
+        let code = (|| {
+            runtime::require_expected_app(&app_id)?;
+            crate::studio::extras::code_write_prepared(
+                Some(&fid),
+                include_str!("activity_entry.py"),
+            )
+        })()
+        .map_err(|e| initialization_error(e, "code", &progress))?;
+        progress["code_written"] = json!(true);
+        progress["static_errors"] = code.0["static_errors"].clone();
+        progress["parameters_written"] = Value::Null;
+        let parameters = (|| {
+            runtime::require_expected_app(&app_id)?;
+            flow_params_set_prepared(Some(&fid), activity_entry_parameters())
+        })()
+        .map_err(|e| initialization_error(e, "parameters", &progress))?;
+        progress["parameters_written"] = json!(true);
+        progress["parameters"] = parameters.0;
+        return Ok((
+            progress,
+            vec![
+                format!("xbot-cli flow code read {fid}   # 按实际业务维护初始源码"),
+                format!("xbot-cli flow params list {fid}   # 按实际契约维护参数"),
+            ],
+        ));
+    }
     let nxt = if kind == "code" {
         vec![format!("xbot-cli flow code write {fid} --file main.py")]
     } else {
@@ -67,6 +102,41 @@ pub fn flow_new(name: &str, kind: &str) -> Res<CmdOut> {
         )]
     };
     Ok((json!({"created": r, "flow_id": fid}), nxt))
+}
+
+fn activity_entry_required(kind: &str, info: &Value) -> Res<bool> {
+    if kind != "code" {
+        return Ok(false);
+    }
+    let robot_type = info
+        .pointer("/app/robot_type")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            BackendError::new("MCP_BAD_RESPONSE", "无法确认工程类型，未创建 CodeFlow")
+                .with_data(info.clone())
+        })?;
+    Ok(robot_type == "activity")
+}
+
+fn activity_entry_parameters() -> Value {
+    json!({"operations":[
+        {"op":"upsert","name":"text","direction":"In","type":"str","kind":"Text",
+         "value":"","description":"待去除首尾空白的文本；正式默认值为空字符串，空串输出空串；不接受 None 或其他类型。"},
+        {"op":"upsert","name":"result","direction":"Out","type":"str","kind":"Text",
+         "value":"","description":"已去除首尾空白的文本；保留中间空白。"}
+    ]})
+}
+
+fn initialization_error(error: BackendError, stage: &str, progress: &Value) -> BackendError {
+    BackendError::new(
+        "FLOW_INITIALIZATION_FAILED",
+        "流程已创建，但初始模板未全部写入",
+    )
+    .with_data(json!({"applied":true,"stage":stage,"progress":progress,
+            "cause_code":error.code,"cause_message":error.message,"cause":error.data}))
+    .with_retryable(false)
+    .with_hint("使用返回的 flow_id 回读源码与参数，仅补齐未完成项；不要重复 flow create")
 }
 
 pub fn flow_get(flow_id: Option<&str>) -> Res<CmdOut> {
@@ -696,6 +766,7 @@ mod tests {
         for response in [
             json!({"results":[{"flow_name":"main"}]}),
             json!({"results":[{"flow_id":"other-id","flow_name":"other"}]}),
+            json!({"results":[{"flow_id":"existing","flow_name":"main"},{"flow_id":"new","flow_name":"main"}]}),
             json!({"success":true}),
         ] {
             let error = created_flow_id(&response, "main").unwrap_err();

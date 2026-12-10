@@ -86,9 +86,9 @@ jobs:
       - name: Test native provider faults without UI access
         run: npm run test:win32-faults
 
-      - name: Test embedded maintenance checker and example
+      - name: Test selector persistence and Skill entry template
         run: |
-          python -B -X utf8 tests/skill/test_metadata.py
+          python -B -X utf8 tests/selector_store.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B -X utf8 tests/skill/test_activity_example.py -v
 

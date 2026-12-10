@@ -62,7 +62,7 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         bool,
         &'static str,
     ) = match words.as_slice() {
-        ["selector", "search"] => (&["read", "write_receipt"], "studio", true, "none"),
+        ["selector", "search"] => (&["read"], "studio", true, "none"),
         ["selector", "create" | "update" | "delete"] => (
             &[
                 "read",
@@ -78,21 +78,6 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
             "none",
         ),
         ["selector", ..] => (&["read"], "studio", false, "none"),
-        ["maintain", "web", "usage", "capture"]
-        | ["maintain", "web", "capture" | "diagnose" | "propose" | "revalidate"] => {
-            (&["read", "write_new_file"], "studio", true, "none")
-        }
-        ["maintain", "windows", "uia"] => (
-            &["read", "write_new_files", "request_defined_interaction"],
-            "windows_uia",
-            true,
-            "when_interacting_or_repairing",
-        ),
-        ["maintain", "resources"] => (&["read"], "local", true, "none"),
-        ["maintain", "metadata", "snapshot" | "check"]
-        | ["maintain", "web", "usage", "validate"]
-        | ["maintain", "windows", "normalize" | "capture" | "redact" | "query" | "repair"]
-        | ["maintain", "export"] => (&["read", "write_new_file"], "local", true, "none"),
         ["activity", "list"] => (&["read"], "platform", true, "none"),
         ["activity", "open"] => (&["change_studio_context"], "console", true, "when_force"),
         ["activity", "view"] => (&["open_view"], "console", true, "none"),
@@ -162,19 +147,6 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
                 "write_new_files",
             ],
             "browser",
-            true,
-            "none",
-        ),
-        ["maintain", "selector", "import"] => (
-            &[
-                "read",
-                "save_existing_edits_when_open",
-                "write_selector_store",
-                "write_new_files",
-                "reload_studio_when_open",
-                "save_and_verify_when_open",
-            ],
-            "local_app_and_optional_studio",
             true,
             "none",
         ),
@@ -610,9 +582,6 @@ fn input_shapes(path: &[&str]) -> Value {
 
 fn dynamic_schema_hint(path: &[&str]) -> Option<&'static str> {
     match path {
-        ["maintain", ..] => {
-            Some("https://github.com/wn0x00/xbot-cli/blob/main/docs/maintain-runtime.md")
-        }
         ["oapi", "api", "call"] => Some("xbot-cli oapi api schema <endpoint>"),
         ["tool", "studio", ..] => Some("xbot-cli tool studio schema <tool>"),
         ["tool", "browser", ..] => Some("xbot-cli tool browser schema <tool>"),
@@ -637,12 +606,6 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
         ["selector", "update"] => &["xbot-cli selector update 创建预约 e15 --locator-mode xpath --browser edge", "xbot-cli selector update <元素ID> --name 新名称 --group 业务按钮"],
         ["selector", "delete"] => &["xbot-cli selector delete 测试元素 --group 测试分组"],
         ["selector", "search"] => &["xbot-cli selector search 预约 --group 业务按钮", "xbot-cli selector search --id <元素ID> --details --json"],
-        ["maintain", "resources"] => &["xbot-cli maintain resources --json"],
-        ["maintain", "export"] => &["xbot-cli maintain export metadata-policy --out policy.json --json"],
-        ["maintain", "metadata", "snapshot"] => &["xbot-cli maintain metadata snapshot --app-dir <应用目录> --app-id <app-id> --out baseline.json --json"],
-        ["maintain", "metadata", "check"] => &["xbot-cli maintain metadata check --app-dir <应用目录> --policy policy.json --baseline baseline.json --out report.json --json"],
-        ["maintain", "web", "usage", "validate"] => &["xbot-cli maintain web usage validate --input usage-input.json --analysis analysis.json --out receipt.json --json"],
-        ["maintain", "windows", "uia"] => &["xbot-cli maintain windows uia --request request.json --out receipt.json --dry-run --json"],
         ["python", "package", "list"] => &["xbot-cli python package list --json"],
         ["python", "package", "install"] => &[
             "xbot-cli python package install openpyxl requests --expect-app <app-id> --dry-run --json",
@@ -688,10 +651,6 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
         ["web", "selector"] => &[
             "xbot-cli web selector e5 --name 查询按钮 --output query.json",
             "xbot-cli web selector e8 e12 --name 预约按钮组 --locator-mode xpath --output reserve.json",
-        ],
-        ["maintain", "selector", "import"] => &[
-            "xbot-cli maintain selector import --file query.json --app-dir <xbot_robot> --app-id <app-id> --group <group-id> --out receipt.json",
-            "xbot-cli maintain selector import --file query.json --app-dir <xbot_robot> --app-id <app-id> --id <selector-id> --out receipt.json",
         ],
         ["web", "click"] => &[
             "xbot-cli web click e5",
@@ -884,7 +843,7 @@ mod tests {
             command_metadata(&["future", "write"]).confirmation,
             "review_required"
         );
-        assert_eq!(paths.len(), 193, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
+        assert_eq!(paths.len(), 176, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
     }
 
     #[test]

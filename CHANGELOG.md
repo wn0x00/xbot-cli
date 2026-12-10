@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [0.12.14](https://github.com/wn0x00/xbot-cli/compare/v0.12.13...v0.12.14) (2026-12-10)
+
+v0.12.14 — 指令模块自动初始化与 Skills 精简
+
+- 指令集中 `flow create <name> --kind code` 自动写入带使用提醒的业务函数、开发测试函数及 main 入口，同时声明 text（In str）和 result（Out str）流程参数；保留正式环境跳过测试、开发测试末尾 exit() 的规范。普通应用及可视化流程保留客户端默认内容。
+- 移除 Skills 中的 templates.md，模板由 CLI 内置，Skills 仅保留规范和操作流程；创建后按实际业务维护源码、参数及面板。初始化失败保留已创建模块的 ID 和阶段进度，避免重复创建。
+- selector 成功后只保留每个应用最近 5 份元素库 XML 备份，自动清理采集文件及成功回执；失败保留阶段回执，最多 5 份。
+- 移除 maintain 命令及旧执行引擎，元素库统一使用 selector，三份 Skills 同步更新。
+
 ## [0.12.13](https://github.com/wn0x00/xbot-cli/compare/v0.12.12...v0.12.13) (2026-12-10)
 
 v0.12.13 — 元素库管理、后台截图与快照输出优化

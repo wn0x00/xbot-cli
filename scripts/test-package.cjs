@@ -100,19 +100,9 @@ try {
     return result;
   }
   assert.equal(invoke(['--version']).stdout.trim(), `xbot-cli ${manifest.version}`);
-  const maintain = invoke(['maintain', 'resources', '--json']);
-  assert.equal(maintain.status, 0, maintain.stderr);
-  assert.equal(JSON.parse(maintain.stdout).data.resources.length, 13);
-  const collectionModule = join(workdir, 'collection-module.py');
-  const exported = invoke(['maintain', 'export', 'collection-module', '--out', collectionModule, '--json']);
-  assert.equal(exported.status, 0, exported.stderr);
-  assert.equal(JSON.parse(exported.stdout).data.executed, false);
-  assert.deepEqual(readFileSync(collectionModule), readFileSync(join(root, 'src/maintenance/assets/collection-compat.py')));
-  const policyTemplate = join(workdir, 'metadata-policy.json');
-  const policyExport = invoke(['maintain', 'export', 'metadata-policy', '--out', policyTemplate, '--json']);
-  assert.equal(policyExport.status, 0, policyExport.stderr);
-  assert.equal(JSON.parse(readFileSync(policyTemplate, 'utf8')).schema_version, 1);
-  assert.equal(existsSync(join(workdir, '.agents')), false, 'Maintenance must work without installed Skills');
+  const removedCommand = invoke(['maintain', 'resources', '--json']);
+  assert.equal(removedCommand.status, 2);
+  assert.equal(JSON.parse(removedCommand.stderr).error.code, 'BAD_ARGS');
   for (const args of [[], ['app']]) {
     const result = invoke(args);
     assert.equal(result.status, 0, result.stderr);

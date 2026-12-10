@@ -10,7 +10,6 @@ use crate::studio::{app, extras, flow};
 use crate::web;
 
 enum Operation {
-    Maintenance(crate::maintenance::PreparedMaintenance),
     Selector(crate::selector::PreparedSelector),
     PythonPackage(crate::studio::python::PreparedPackage),
     Command(Group),
@@ -97,7 +96,6 @@ impl PreparedCommand {
 
     pub fn execute(self) -> Res<CmdOut> {
         match self.operation {
-            Operation::Maintenance(command) => command.execute(),
             Operation::Selector(command) => command.execute(),
             Operation::Win32Screenshot(command) => command.execute(),
             Operation::PythonPackage(command) => command.execute(),
@@ -231,14 +229,6 @@ pub fn prepare(group: Group) -> Res<PreparedCommand> {
                 preview: Some(command.preview()),
                 confirmation_required: false,
                 operation: Operation::Selector(command),
-            })
-        }
-        Group::Maintain(sub) => {
-            let command = crate::maintenance::prepare(sub)?;
-            Ok(PreparedCommand {
-                preview: Some(command.preview.clone()),
-                confirmation_required: command.confirmation_required,
-                operation: Operation::Maintenance(command),
             })
         }
         Group::Python(PythonSub::Package(sub)) => {
@@ -636,7 +626,12 @@ fn describe(group: &Group) -> Res<Option<Value>> {
         }
         Group::Flow(FlowSub::Create { name, kind }) => {
             nonempty(name, "name")?;
-            ("flow.create", json!({"name": name}), json!({"kind": kind}))
+            (
+                "flow.create",
+                json!({"name": name}),
+                json!({"kind": kind,
+                "initialization": if kind == "code" {"activity_entry_and_parameters_if_activity"} else {"client_default"}}),
+            )
         }
         Group::Flow(FlowSub::Run { flow_id, timeout }) => (
             "flow.run",

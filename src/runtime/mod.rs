@@ -122,9 +122,6 @@ pub fn envelope(ok: bool, data: Option<Value>, error: Option<BackendError>) -> (
 }
 
 fn classify_error(code: &str) -> (&'static str, i32, bool) {
-    if code == "MAINTENANCE_REVIEW_REQUIRED" {
-        return ("review", 2, false);
-    }
     if code == "CONFIRMATION_REQUIRED" {
         return ("confirmation", 10, false);
     }
@@ -154,7 +151,7 @@ fn classify_error(code: &str) -> (&'static str, i32, bool) {
             | "SPAWN_FAILED"
             | "WEB_BROWSER_EXECUTABLE_MISSING"
             | "PARAMETER_RUNTIME_MISSING"
-            | "MAINTENANCE_RUNTIME_MISSING"
+            | "SELECTOR_RUNTIME_MISSING"
     ) {
         return ("configuration", 3, false);
     }
@@ -339,7 +336,7 @@ pub fn require_current_app_id() -> Res<String> {
     app_id_from_info(&mcp("app.get_info", json!({}), 10)?)
 }
 
-fn app_id_from_info(info: &Value) -> Res<String> {
+pub(crate) fn app_id_from_info(info: &Value) -> Res<String> {
     info.pointer("/app/app_id")
         .and_then(Value::as_str)
         .filter(|id| is_uuid(id))

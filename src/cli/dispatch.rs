@@ -15,7 +15,6 @@ pub fn execute(group: Group) -> Res<CmdOut> {
     use status as m;
     match group {
         Group::Selector(command) => crate::selector::prepare(command)?.execute(),
-        Group::Maintain(command) => crate::maintenance::prepare(command)?.execute(),
         Group::Info => crate::studio::client::aggregate(),
         Group::Python(_) => Err(BackendError::new(
             "BAD_ARGS",

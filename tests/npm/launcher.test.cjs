@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
+const { mkdtempSync, readFileSync, readdirSync, rmSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { version } = require('../../package.json');
@@ -33,6 +34,39 @@ function invoke(args, input) {
   assert.ifError(result.error);
   return result;
 }
+
+test('selector failures clean the extracted worker and retain at most five receipts', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'xbot-selector-cleanup-test-'));
+  try {
+    const missingPython = join(scratch, 'missing-python.exe');
+    let receipt;
+    for (let index = 0; index < 7; index++) {
+      const result = spawnSync(process.execPath, [launcher,
+        'selector', 'search', '--python', missingPython, '--json'], {
+        cwd: scratch, encoding: 'utf8', shell: false,
+        env: { ...process.env, TEMP: scratch, TMP: scratch },
+      });
+      assert.ifError(result.error);
+      assert.equal(result.status, 3, result.stderr);
+      assert.equal(result.stdout, '');
+      const value = JSON.parse(result.stderr);
+      assert.equal(value.error.code, 'SELECTOR_RUNTIME_MISSING');
+      assert.equal(value.error.retryable, false);
+      assert.equal(value.data.ok, false);
+      assert.equal(value.data.applied, null);
+      receipt = value.data.receipt;
+      assert.deepEqual(JSON.parse(readFileSync(receipt, 'utf8')), value.data);
+      assert.deepEqual(readdirSync(scratch), ['xbot-cli']);
+      assert.deepEqual(readdirSync(join(scratch, 'xbot-cli')), ['selector-errors']);
+      const receipts = readdirSync(join(scratch, 'xbot-cli/selector-errors'));
+      assert.equal(receipts.length, Math.min(index + 1, 5));
+      assert.ok(receipts.every(name => /^xbot-selector-\d+-\d+\.json$/.test(name)));
+    }
+    assert.equal(JSON.parse(readFileSync(receipt, 'utf8')).phase, 'unknown');
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
 
 test('npm launcher keeps help and version offline', () => {
   for (const args of [[], ['app'], ['flow', 'code'], ['--help']]) {
