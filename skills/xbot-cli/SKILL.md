@@ -18,7 +18,7 @@ xbot-cli schema flow source read
 | 能力 | 入口 |
 | --- | --- |
 | 离线帮助、版本及安装更新 | help/schema/version；install --skills 安装内置 Skill；npm 启动器的 update --check 查版本，update 升级 CLI，之后按需重新安装 Skill |
-| 客户端与工程 | info 汇总客户端/运行状态/通道健康；app 管理应用，activity 管理我开发的指令；两者支持打开、只读查看、当前详情、保存、退出、发布、版本、详情和回收，创建仅 app 支持 |
+| 客户端与工程 | info 汇总当前账号/客户端/运行状态/通道健康；app 管理应用，activity 管理我开发的指令；两者支持打开、只读查看、当前详情、保存、退出、发布、版本、详情和回收，创建仅 app 支持 |
 | 源码、参数、运行、日志与依赖 | flow、task、python package |
 | 浏览器/原生控件与底层工具 | web、win32、tool studio/browser；按各自前提发现能力，不一律要求打开设计器 |
 | 当前应用 Web 元素库 | selector create/update/delete/search；支持分组名称或 ID，自动识别当前工程、采集截图并保存刷新；命令见操作参考 |
@@ -53,7 +53,7 @@ xbot-cli app open <app-id> --json
 - Web 默认只给概览和 iframe 目录，输出最多 10000 字符；先按业务上下文确认框架，再用 --frame fN 或 --root ref 展开。同份快照用 --snapshot ID 固定版本，保留范围/筛选/样式并按 next_offset 续读；无进展可增大 --max-chars。折叠、截断或未采集不代表目标不存在；必要时显式 --full，不先向上下文灌入全部 iframe。
 - web screenshot 截取标签页可视区域；win32 screenshot --hwnd/--pid 截取指定窗口，均支持 --output 新文件和 PNG/JPEG，不附带元素快照。Windows 截图不依赖 UIA，不自动激活或还原窗口。
 - 元素库直接用 selector create/update/delete/search，默认当前打开的应用，--group 支持已有分组名称或 ID；新增省略时复用网页标题同名的第一个 Web 分组，无匹配时才创建，更新省略时保留原组。新建默认 regular，更新沿用原定位模式，--locator-mode xpath 可显式切换。采集、红框截图、保存及 reload 由 CLI 完成，无需退出编辑器；具体步骤见[操作参考](references/operations.md#selector-library)。
-- Web ref 来自对应页面当前快照；Win32 ref 配对当前 snapshot_id，动作后取新快照。ref、PID/HWND、坐标不是长期业务身份。
+- Web ref 来自同一会话、同一浏览器对应页面的当前快照；Codex 跨 Shell 自动沿用会话，其他 Agent 若每次新开 Shell，须为整组命令固定 XBOT_WEB_SESSION 后重新采集。Win32 ref 配对当前 snapshot_id，动作后取新快照。ref、PID/HWND、坐标不是长期业务身份。
 - Chrome/Edge 管道被后台服务持有时 CLI 自动尝试 UIAutomation 共享连接；Windows 231 不代表有流程正在运行。连接权限不足会请求 Windows UAC，由用户确认后使用临时连接助手；取消后不自动重试。无人值守可设置 `XBOT_WEB_ELEVATE=0`；仍报权限错误时按提示核对账号/权限。`WEB_CONTEXT_CHANGED` 先重新绑定页面再采集 ref。显式管道、CEF 和多个用户目录的约束见 CLI 文档，不循环重试写动作或终止后台服务。
 - 复杂载荷用文件/stdin 保留类型和表达式；PowerShell 写 `'@params.json'`，一次只用一个 stdin 消费者。日志/交付不保留凭据及无关业务正文。
 

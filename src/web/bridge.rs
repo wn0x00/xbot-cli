@@ -832,9 +832,9 @@ impl Provider {
         {
             return Err(BackendError::new(
                 "WEB_REF_CONTEXT_REQUIRED",
-                "指定浏览器尚未采集页面快照，不能使用其他浏览器的 ref",
+                "当前会话的指定浏览器尚未采集页面快照，不能使用其他会话或浏览器的 ref",
             )
-            .with_hint("先运行 web snapshot --browser <id>，使用该浏览器快照中的元素编号"));
+            .with_hint("先运行 web snapshot --browser <id>，使用该会话和浏览器的元素编号；跨 Shell 调用可为所有命令固定 XBOT_WEB_SESSION"));
         }
         if let Some(binding) = binding {
             if let Some(expected) = binding.document_id {

@@ -18,6 +18,10 @@ pub fn info() -> Res<CmdOut> {
         Ok(state) => json!({"ok":true,"backend":backend.evidence(),"state":state}),
         Err(error) => json!({"ok":false,"backend":backend.evidence(),"error":error_value(error)}),
     };
+    let account = match runtime::shell_cli(&["auth", "current"], 10).and_then(account_info) {
+        Ok(account) => account,
+        Err(error) => json!({"ok":false,"error":error_value(error)}),
+    };
     // Even forced legacy mode must perform a read before claiming the service is reachable.
     let mcp = match crate::runtime::studio_mcp::list(10)
         .and_then(|_| crate::runtime::studio_mcp::connection())
@@ -37,12 +41,15 @@ pub fn info() -> Res<CmdOut> {
     if backend.explicit {
         notes.push("shell-cli 使用 XBOT_SHELL_CLI 覆盖配置；该路径不代表正在运行的客户端。");
     }
-    let partial = client["detection_complete"] != true || shell["ok"] != true || mcp["ok"] != true;
+    let partial = client["detection_complete"] != true
+        || shell["ok"] != true
+        || account["ok"] != true
+        || mcp["ok"] != true;
     Ok((
         json!({
             "command":"info",
             "cli":{"version":env!("CARGO_PKG_VERSION"),"executable":std::env::current_exe().ok()},
-            "client":client,"shell_cli":shell,"studio_mcp":mcp,
+            "client":client,"account":account,"shell_cli":shell,"studio_mcp":mcp,
             "mcp_mode":std::env::var("XBOT_MCP_MODE").unwrap_or_else(|_| "auto".into()),
             "partial":partial,"notes":notes
         }),
@@ -64,6 +71,31 @@ pub fn aggregate() -> Res<CmdOut> {
 
 fn error_value(error: BackendError) -> Value {
     json!({"code":error.code,"message":error.message,"hint":error.hint,"details":error.data})
+}
+
+fn account_info(account: Value) -> Res<Value> {
+    let logged_in = account["loggedIn"].as_bool().ok_or_else(|| {
+        BackendError::new("ACCOUNT_INFO_INVALID", "客户端账号响应缺少布尔型 loggedIn")
+    })?;
+    // Only expose identity fields; never forward the complete authentication response.
+    // A logged-out client may retain cached identity fields, which are not current login data.
+    if !logged_in {
+        return Ok(
+            json!({"ok":true,"logged_in":false,"user_id":null,"user_name":null,
+            "display_name":null,"account_type":null,"is_enterprise":null}),
+        );
+    }
+    let user_id = account["userId"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .or_else(|| account["userId"].as_u64().map(|id| id.to_string()))
+        .ok_or_else(|| {
+            BackendError::new("ACCOUNT_INFO_INVALID", "客户端已登录但未返回有效 userId")
+        })?;
+    Ok(json!({"ok":true,"logged_in":true,"user_id":user_id,
+        "user_name":account["userName"].as_str(),"display_name":account["displayName"].as_str(),
+        "account_type":account["accountType"].as_str(),"is_enterprise":account["isEnterprise"].as_bool()}))
 }
 
 fn summarize(processes: Vec<RunningClient>) -> Value {
@@ -183,6 +215,50 @@ fn product_version(_path: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_keeps_exact_identity_without_forwarding_authentication_secrets() {
+        let account = account_info(json!({"loggedIn":true,"userId":"900719925474099313",
+            "userName":"test-user","displayName":"测试账号","accountType":"企业账号",
+            "isEnterprise":true,"token":"secret-token","password":"secret-password"}))
+        .unwrap();
+        assert_eq!(
+            account,
+            json!({"ok":true,"logged_in":true,"user_id":"900719925474099313",
+            "user_name":"test-user","display_name":"测试账号","account_type":"企业账号",
+            "is_enterprise":true})
+        );
+        let numeric =
+            account_info(json!({"loggedIn":true,"userId":900719925474099313u64})).unwrap();
+        assert_eq!(numeric["user_id"], "900719925474099313");
+        assert!(numeric["display_name"].is_null());
+    }
+
+    #[test]
+    fn logged_out_is_normal_and_does_not_report_cached_identity_as_current() {
+        let account = account_info(json!({"loggedIn":false,"userId":"previous-user",
+            "userName":"previous-name","displayName":"旧账号","accountType":"企业账号",
+            "isEnterprise":true}))
+        .unwrap();
+        assert_eq!(
+            account,
+            json!({"ok":true,"logged_in":false,"user_id":null,"user_name":null,
+            "display_name":null,"account_type":null,"is_enterprise":null})
+        );
+    }
+
+    #[test]
+    fn missing_login_state_or_invalid_logged_in_identity_is_unknown() {
+        for raw in [
+            json!({}),
+            json!({"loggedIn":"true"}),
+            json!({"loggedIn":true}),
+            json!({"loggedIn":true,"userId":""}),
+            json!({"loggedIn":true,"userId":1.5}),
+        ] {
+            assert_eq!(account_info(raw).unwrap_err().code, "ACCOUNT_INFO_INVALID");
+        }
+    }
 
     fn process(pid: u32, path: Option<&str>) -> RunningClient {
         RunningClient {

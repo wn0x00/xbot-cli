@@ -45,7 +45,7 @@ class SelectorStoreTests(unittest.TestCase):
                            xpath_segments=['//button[@id="new"]'], screenshot=dict(image_base64=base64.b64encode(png()).decode()))
         self.args = argparse.Namespace(app_dir=str(self.app), app_id="app-id", file=str(self.root / "capture.json"),
                                        out=str(self.root / "receipt.json"), group="group", id=None, cli="cli",
-                                       backup_root=str(self.root / "backups"))
+                                       shell_cli="shadowbot-test-shell", backup_root=str(self.root / "backups"))
 
     def apply(self):
         Path(self.args.file).write_text(json.dumps(self.bundle), encoding="utf-8")
@@ -234,6 +234,7 @@ class SelectorStoreTests(unittest.TestCase):
 
     def direct(self, args, readback=None, dirty=False):
         Path(self.args.file).write_text(json.dumps(self.bundle), encoding="utf-8")
+        args.user_id = "994115202798874624"
         with patch.object(store, "current_project", return_value=dict(has_unsaved_changes=dirty)), \
              patch.object(store, "editor_session", return_value=dict(has_unsaved_changes=False)), \
              patch.object(store, "verify_open_directory"), \
@@ -403,18 +404,76 @@ class SelectorStoreTests(unittest.TestCase):
 
     def test_current_project_automatically_resolves_app_and_rejects_assertion_mismatch(self):
         app_id = "67ac2e6f-e8ef-4b40-b52c-77fe90037020"
-        root = self.root / "ShadowBot/users/user/apps" / app_id / "xbot_robot"
+        root = self.root / "ShadowBot/users/994115202798874624/apps" / app_id / "xbot_robot"
         root.mkdir(parents=True)
         (root / "package.json").write_text(json.dumps(dict(uuid=app_id)), encoding="utf-8")
         args = self.direct_args("search", expect_app=app_id)
         def call(_args, *command):
             return dict(hasStudioOpened=True) if command == ("state",) else dict(app=dict(app_id=app_id, has_unsaved_changes=False))
-        with patch.dict(store.os.environ, LOCALAPPDATA=str(self.root)), patch.object(store, "cli_call", side_effect=call):
+        with patch.dict(store.os.environ, LOCALAPPDATA=str(self.root)), patch.object(store, "cli_call", side_effect=call), \
+             patch.object(store, "current_user_id", return_value="994115202798874624"):
             store.current_project(args)
             self.assertEqual(Path(args.app_dir), root.resolve())
             self.assertEqual(args.app_id, app_id)
             args.expect_app = "another-app"
             with self.assertRaisesRegex(ValueError, "不一致"): store.current_project(args)
+
+    def test_same_uuid_in_two_accounts_only_changes_the_logged_in_copy(self):
+        app_id = "67ac2e6f-e8ef-4b40-b52c-77fe90037020"
+        copies = [self.root / "ShadowBot/users" / user / "apps" / app_id / "xbot_robot"
+                  for user in ("80079229306470400", "917981062735835136")]
+        for root in copies:
+            root.mkdir(parents=True)
+            (root / "package.json").write_text(json.dumps(dict(uuid=app_id)), encoding="utf-8")
+            (root / "selectorsV2.xml").write_bytes(self.original)
+        copies[0].parent.with_name(app_id + "_temp").mkdir()
+        args = self.direct_args("delete", target="old", expect_app=app_id)
+        def cli(_args, *command, **_):
+            if command == ("app", "current"):
+                return dict(app=dict(app_id=app_id, has_unsaved_changes=False))
+            return dict(hasStudioOpened=True, hasRunningTask=False, studioEngineStatus="idle")
+        with patch.dict(store.os.environ, LOCALAPPDATA=str(self.root)), \
+             patch.object(store, "cli_call", side_effect=cli), \
+             patch.object(store, "current_user_id", return_value="917981062735835136"), \
+             patch.object(store, "native", side_effect=[{}, dict(result=[])]):
+            report = store.direct_operation(args)
+        self.assertEqual(Path(args.app_dir), copies[1].resolve())
+        self.assertEqual((copies[0] / "selectorsV2.xml").read_bytes(), self.original)
+        self.assertNotIn(b'id="old"', (copies[1] / "selectorsV2.xml").read_bytes())
+        self.assertEqual(report["user_id"], "917981062735835136")
+        self.assertEqual(Path(report["project_dir"]), copies[1].resolve())
+
+    def test_missing_current_account_copy_never_falls_back_to_another_account(self):
+        app_id = "67ac2e6f-e8ef-4b40-b52c-77fe90037020"
+        other = self.root / "ShadowBot/users/80079229306470400/apps" / app_id / "xbot_robot"
+        other.mkdir(parents=True)
+        (other / "package.json").write_text(json.dumps(dict(uuid=app_id)), encoding="utf-8")
+        with patch.dict(store.os.environ, LOCALAPPDATA=str(self.root)), \
+             patch.object(store, "cli_call", return_value=dict(app=dict(app_id=app_id))), \
+             patch.object(store, "current_user_id", return_value="917981062735835136"):
+            with self.assertRaisesRegex(ValueError, "不能使用其他账号"):
+                store.current_project(self.direct_args("search"))
+
+    def test_account_resolution_uses_the_client_login_and_rejects_unknown_identity(self):
+        for data, expected in ((dict(loggedIn=True, userId="917981062735835136"), "917981062735835136"),
+                               (dict(loggedIn=True, userId=917981062735835136), "917981062735835136"),
+                               (dict(loggedIn=False, userId="917981062735835136"), None),
+                               (dict(loggedIn=True, userId="../other"), None),
+                               (dict(loggedIn=True, userId=True), None), ({}, None)):
+            response = argparse.Namespace(returncode=0, stdout=json.dumps(dict(ok=True, data=data)), stderr="")
+            with self.subTest(data=data), patch.object(store.subprocess, "run", return_value=response) as run:
+                if expected:
+                    self.assertEqual(store.current_user_id(self.args), expected)
+                else:
+                    with self.assertRaises(store.SelectorError): store.current_user_id(self.args)
+                self.assertEqual(run.call_args.args[0], [self.args.shell_cli, "auth", "current", "--timeout", "10s"])
+
+    def test_same_uuid_account_switch_is_rejected_before_using_the_old_directory(self):
+        self.args.user_id = "80079229306470400"
+        with patch.object(store, "cli_call", return_value=dict(app=dict(app_id="app-id", has_unsaved_changes=False))), \
+             patch.object(store, "current_user_id", return_value="917981062735835136"):
+            with self.assertRaisesRegex(ValueError, "账号已切换"):
+                store.editor_session(self.args, opened=True, check_runtime=False)
 
     def test_ref_update_automatically_captures_screenshot_and_preserves_xpath_mode(self):
         args = self.direct_args("update", ref=["e15"], browser="edge")

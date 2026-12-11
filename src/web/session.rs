@@ -1,4 +1,4 @@
-//! Shell binding. A ref action never silently changes browser tabs.
+//! Caller session binding. A ref action never silently changes browser tabs.
 use crate::runtime::{BackendError, Res};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -87,6 +87,26 @@ fn scoped_key(key: String, browser: Option<&str>) -> String {
     }
 }
 
+fn agent_identity() -> Option<String> {
+    use base64::Engine;
+    // Agent tools may launch a new shell for every command; its PID is not a session.
+    for (variable, prefix) in [
+        ("CODEX_THREAD_ID", "codex-thread"),
+        ("CODEX_SESSION_ID", "codex-session"),
+    ] {
+        if let Ok(name) = std::env::var(variable) {
+            let name = name.trim();
+            if !name.is_empty() {
+                return Some(format!(
+                    "{prefix}-{}",
+                    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(name)
+                ));
+            }
+        }
+    }
+    None
+}
+
 fn path(browser: Option<&str>) -> Option<PathBuf> {
     if explicit() {
         return None;
@@ -104,7 +124,7 @@ fn path(browser: Option<&str>) -> Option<PathBuf> {
         use base64::Engine;
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(name)
     } else {
-        shell_identity()?
+        agent_identity().or_else(shell_identity)?
     };
     Some(
         PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
@@ -262,9 +282,117 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "Only launched by internal_worker_inherits_the_callers_binding"]
+    #[ignore = "Helper launched by session binding tests"]
     fn session_binding_child() {
         println!("binding_path={}", path(None).unwrap().display());
+        if let Ok(mode) = std::env::var("XBOT_TEST_SESSION_MODE") {
+            if mode == "save" {
+                save("test-pipe", 42, Some("test-document"), Some("chrome")).unwrap();
+                save_snapshot(
+                    "test-pipe",
+                    42,
+                    Some("chrome"),
+                    &json!({"snapshot_id":"test-snapshot"}),
+                )
+                .unwrap();
+            }
+            println!(
+                "binding_document={:?}",
+                load(Some("chrome")).unwrap().and_then(|b| b.document_id)
+            );
+            println!(
+                "snapshot_id={:?}",
+                load_snapshot("test-pipe", 42, Some("chrome"))
+                    .ok()
+                    .and_then(|v| v["snapshot_id"].as_str().map(str::to_owned))
+            );
+        }
+    }
+
+    #[test]
+    fn agent_binding_and_snapshot_survive_separate_shell_processes() {
+        let root = std::env::temp_dir().join(format!(
+            "xbot-agent-session-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let shell = || {
+            let mut command = std::process::Command::new("powershell.exe");
+            command
+                .args([
+                    "-NoProfile", "-NonInteractive", "-Command",
+                    "& $env:XBOT_TEST_SESSION_EXE --ignored --exact web::session::tests::session_binding_child --nocapture; exit $LASTEXITCODE",
+                ])
+                .env("XBOT_TEST_SESSION_EXE", std::env::current_exe().unwrap())
+                .env("LOCALAPPDATA", &root)
+                .env_remove("XBOT_WEB_PIPE")
+                .env_remove("XBOT_WEB_TAB_ID")
+                .env_remove("XBOT_CLI_WEB_BINDING")
+                .env_remove("XBOT_WEB_SESSION")
+                .env_remove("XBOT_CLI_LAUNCHER_PID")
+                .env("CODEX_THREAD_ID", "test-thread")
+                .env("CODEX_SESSION_ID", "test-session")
+                .env("XBOT_TEST_SESSION_MODE", "load");
+            command
+        };
+        let output = |command: &mut std::process::Command| {
+            let output = command.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let saved = output(shell().env("XBOT_TEST_SESSION_MODE", "save"));
+        let loaded = output(&mut shell());
+        let binding_path = |text: &str| {
+            text.lines()
+                .find(|line| line.starts_with("binding_path="))
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(binding_path(&saved), binding_path(&loaded));
+        assert!(loaded.contains("binding_document=Some(\"test-document\")"));
+        assert!(loaded.contains("snapshot_id=Some(\"test-snapshot\")"));
+
+        let other_thread = output(shell().env("CODEX_THREAD_ID", "other-thread"));
+        assert_ne!(binding_path(&loaded), binding_path(&other_thread));
+        assert!(other_thread.contains("binding_document=None"));
+        assert!(other_thread.contains("snapshot_id=None"));
+
+        let explicit = output(shell().env("XBOT_WEB_SESSION", "explicit-session"));
+        let explicit_other_thread = output(
+            shell()
+                .env("XBOT_WEB_SESSION", "explicit-session")
+                .env("CODEX_THREAD_ID", "other-thread"),
+        );
+        assert_eq!(
+            binding_path(&explicit),
+            binding_path(&explicit_other_thread)
+        );
+        assert_ne!(binding_path(&loaded), binding_path(&explicit));
+
+        let session = output(shell().env_remove("CODEX_THREAD_ID"));
+        let same_session = output(shell().env("CODEX_THREAD_ID", " "));
+        assert_eq!(binding_path(&session), binding_path(&same_session));
+        assert_ne!(binding_path(&loaded), binding_path(&session));
+
+        let terminal = output(
+            shell()
+                .env_remove("CODEX_THREAD_ID")
+                .env_remove("CODEX_SESSION_ID"),
+        );
+        let other_terminal = output(
+            shell()
+                .env_remove("CODEX_THREAD_ID")
+                .env_remove("CODEX_SESSION_ID"),
+        );
+        assert_ne!(binding_path(&terminal), binding_path(&other_terminal));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -279,6 +407,11 @@ mod tests {
             "web::session::tests::session_binding_child",
             "--nocapture",
         ]);
+        command
+            .env_remove("XBOT_CLI_WEB_BINDING")
+            .env_remove("XBOT_WEB_SESSION")
+            .env_remove("CODEX_THREAD_ID")
+            .env_remove("CODEX_SESSION_ID");
         inherit_for_worker(&mut command);
         let output = command.output().unwrap();
         assert!(

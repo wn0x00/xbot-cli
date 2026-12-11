@@ -143,6 +143,28 @@ def native(args, command):
                     payload=dict(command=command, explanation="操作元素库并核对编辑器结果"))
 
 
+def current_user_id(args):
+    """The running client's login, never the first cached account or newest file."""
+    try:
+        result = subprocess.run([args.shell_cli, "auth", "current", "--timeout", "10s"],
+                                capture_output=True, encoding="utf-8", timeout=25,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        response = json.loads(result.stdout or result.stderr)
+    except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+        raise SelectorError("SELECTOR_ACCOUNT_UNAVAILABLE", "无法读取客户端当前登录账号，停止定位工程目录") from error
+    if result.returncode != 0 or not isinstance(response, dict) or response.get("ok") is not True:
+        raise SelectorError("SELECTOR_ACCOUNT_UNAVAILABLE", "客户端未能确认当前登录账号，停止定位工程目录")
+    account = response.get("data")
+    if not isinstance(account, dict) or account.get("loggedIn") is not True:
+        raise SelectorError("SELECTOR_ACCOUNT_REQUIRED", "客户端未确认已登录，不能选择本地账号目录")
+    user_id = account.get("userId")
+    if type(user_id) is int:
+        user_id = str(user_id)
+    if not isinstance(user_id, str) or not re.fullmatch(r"[0-9]+", user_id):
+        raise SelectorError("SELECTOR_ACCOUNT_UNAVAILABLE", "当前账号 userId 无效，不能选择本地账号目录")
+    return user_id
+
+
 def editor_session(args, opened=None, clean=False, check_runtime=True):
     # Full runtime checks guard capture, replacement and reload. Between those
     # boundaries app.current is enough to recheck identity and unsaved edits;
@@ -159,15 +181,21 @@ def editor_session(args, opened=None, clean=False, check_runtime=True):
     app = cli_call(args, "app", "current")["app"]
     require(app.get("app_id") == args.app_id and type(app.get("has_unsaved_changes")) is bool,
             "当前工程已切换或未保存状态无法确认，停止导入")
+    if getattr(args, "user_id", None) is not None:
+        require(current_user_id(args) == args.user_id, "当前登录账号已切换，停止使用原账号工程目录")
     require(not clean or not app["has_unsaved_changes"], "出现新的未保存编辑，停止以免 reload 丢失修改")
     return app
 
 
-def verify_open_directory(root, app_id):
+def verify_open_directory(root, app_id, user_id):
     """A copied package with the same UUID must not be mistaken for the open app."""
-    users = Path(os.environ["LOCALAPPDATA"]) / "ShadowBot" / "users"
-    candidates = [p.resolve() for p in users.glob("*/apps/" + app_id + "/xbot_robot") if (p / "package.json").is_file()]
-    require(len(candidates) == 1 and root.samefile(candidates[0]), "无法唯一确认已打开工程的实际目录，停止导入")
+    require(isinstance(user_id, str) and re.fullmatch(r"[0-9]+", user_id), "未确认当前登录账号")
+    require(isinstance(app_id, str) and re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", app_id), "当前应用 UUID 无效")
+    users = (Path(os.environ["LOCALAPPDATA"]) / "ShadowBot" / "users").resolve()
+    account = users / user_id
+    expected = account / "apps" / app_id / "xbot_robot"
+    require((expected / "package.json").is_file(), "当前登录账号下没有该应用工程；不能使用其他账号的同 UUID 副本")
+    require(root.resolve().is_relative_to(account) and root.samefile(expected), "工程目录与当前登录账号或应用不一致，停止导入")
     require(not root.parent.with_name(root.parent.name + "_temp").exists(), "存在只读 View 副本，不能导入")
 
 
@@ -309,7 +337,7 @@ def apply_transaction(args, planner, image=None, dimensions=None, image_name=Non
     session = editor_session(args, opened=True if direct else None, check_runtime=not direct)
     opened, saved_existing = session is not None, getattr(args, "saved_existing", False)
     if opened:
-        verify_open_directory(root, args.app_id)
+        verify_open_directory(root, args.app_id, getattr(args, "user_id", None))
         if session["has_unsaved_changes"]:
             require(not getattr(args, "direct", False), "采集期间出现新的未保存编辑，停止操作，请核对后重试")
             cli_call(args, "app", "save", "--expect-app", args.app_id)
@@ -321,6 +349,7 @@ def apply_transaction(args, planner, image=None, dimensions=None, image_name=Non
     # Reserve the report before mutating the project; never overwrite a prior receipt.
     expected_xpath = details.pop("expected_xpath", None)
     report = dict(details, ok=False, applied=False, backup=str(backup),
+                  user_id=getattr(args, "user_id", None), project_dir=str(root),
                   before_sha256=digest(original), planned_sha256=digest(modified),
                   editor_opened=opened, saved_existing_changes=saved_existing, reloaded=False,
                   readback_verified=False, persisted_verified=False, phase="prepare")
@@ -535,12 +564,11 @@ def current_project(args):
     current = cli_call(args, "app", "current")["app"]
     args.app_id = current["app_id"]
     require(not args.expect_app or args.expect_app == args.app_id, "当前应用与 --expect-app 不一致")
-    users = Path(os.environ["LOCALAPPDATA"]) / "ShadowBot" / "users"
-    roots = [p.resolve() for p in users.glob("*/apps/" + args.app_id + "/xbot_robot") if (p / "package.json").is_file()]
-    require(len(roots) == 1, "无法唯一确认当前应用工程目录")
-    args.app_dir = str(roots[0])
-    verify_open_directory(roots[0], args.app_id)
-    require(json.loads((roots[0] / "package.json").read_text("utf-8-sig")).get("uuid") == args.app_id, "当前应用与磁盘工程不一致")
+    args.user_id = current_user_id(args)
+    root = Path(os.environ["LOCALAPPDATA"]) / "ShadowBot" / "users" / args.user_id / "apps" / args.app_id / "xbot_robot"
+    verify_open_directory(root, args.app_id, args.user_id)
+    args.app_dir = str(root.resolve())
+    require(json.loads((root / "package.json").read_text("utf-8-sig")).get("uuid") == args.app_id, "当前应用与磁盘工程不一致")
     return current
 
 
@@ -563,7 +591,8 @@ def direct_operation(args):
                     and (not args.id or n["attrs"].get("id") == args.id)
                     and (not args.query or args.query.casefold() in n["attrs"].get("name", "").casefold())]
         groups = [dict(id=n["attrs"].get("id"), name=n["attrs"].get("name")) for n in nodes if n["tag"] == "group" and n["attrs"].get("type") == "Web"]
-        report = dict(ok=True, command="selector.search", app_id=args.app_id, total=len(elements),
+        report = dict(ok=True, command="selector.search", app_id=args.app_id,
+                      user_id=args.user_id, project_dir=str(root), total=len(elements),
                       offset=args.offset, limit=args.limit, groups=groups,
                       items=[element_record(original, n, args.details) for n in elements[args.offset:args.offset + args.limit]],
                       has_unsaved_changes=current.get("has_unsaved_changes"), source="saved_selector_store")
@@ -610,7 +639,7 @@ def direct_operation(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=["create", "update", "delete", "search"])
-    for name in ("cli", "out", "backup-root"):
+    for name in ("cli", "shell-cli", "out", "backup-root"):
         parser.add_argument("--" + name, required=True)
     for name in ("file", "app-dir", "app-id", "target", "name", "expect-app", "query", "browser", "locator-mode"):
         parser.add_argument("--" + name)

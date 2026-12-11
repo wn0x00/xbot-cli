@@ -293,6 +293,7 @@ pub fn cmd_schema(root: &Command, path: &[String]) -> Res<CmdOut> {
             "running process executable product version is preferred; installation directory fallback is labeled",
             "multiple running installations or inaccessible process paths leave aggregate client identity unknown",
             "shell_cli.backend is the selected backend, possibly overridden; it does not identify the running client",
+            "account is read from shell-cli auth current: ok/logged_in, user_id (string), user_name, display_name, account_type and is_enterprise; logged-out identity fields are null, query failure has ok=false/error",
             "partial=true preserves available information when detection or a channel fails; inspect each channel ok/error",
             "MCP provider is discovered independently of the client version; no application is opened or modified"
         ]);
