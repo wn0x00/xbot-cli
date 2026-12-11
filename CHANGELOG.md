@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.12.16](https://github.com/wn0x00/xbot-cli/compare/v0.12.15...v0.12.16) (2026-12-11)
+
+- Web 快照默认显示真实 DOM 标签名，区分语义角色、HTML 标签与显示名称；支持 AccTree、连接线树、紧凑层级、表格和 JSON Lines，使用 `--show-tag false` 隐藏标签。
+- `web snapshot --filter` 支持按 DOM 标签名筛选；完整 JSON 的节点与元素保留 `tag`，原始文本不变，切换展示复用原快照和 ref。
+- 补全 xbot-cli Skill 的各项能力、参数、默认值和使用示例，覆盖应用与指令、流程与运行、Web、元素库、Windows、依赖、底层工具和 OAPI；同步使用手册及维护 Skill。
+- 验证 iframe、open ShadowRoot、旧采集器兼容与元素 ref 稳定性，保持 XPath 定位和元素操作正常。
+
 ## [0.12.15](https://github.com/wn0x00/xbot-cli/compare/v0.12.14...v0.12.15) (2026-12-11)
 
 - 修复 Agent 跨 Shell 调用后无法操作快照元素的问题。
