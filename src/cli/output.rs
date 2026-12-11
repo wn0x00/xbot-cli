@@ -285,6 +285,33 @@ fn render_client(data: &Value) -> String {
         format!("xbot-cli: {}", known(&data["cli"]["version"])),
         format!("CLI 路径: {}", known(&data["cli"]["executable"])),
     ];
+    let account = &data["account"];
+    if account["ok"] == true {
+        if account["logged_in"] == true {
+            lines.push(format!(
+                "当前账号: {}（已登录）",
+                known(&account["display_name"])
+            ));
+            lines.push(format!(
+                "账号名: {} / 用户 ID: {}",
+                known(&account["user_name"]),
+                known(&account["user_id"])
+            ));
+            lines.push(format!(
+                "账号类型: {} / 企业账号: {}",
+                known(&account["account_type"]),
+                scalar(&account["is_enterprise"])
+            ));
+        } else {
+            lines.push("当前账号: 未登录".into());
+        }
+    } else {
+        lines.push(format!(
+            "当前账号: 无法读取 [{}] {}",
+            known(&account["error"]["code"]),
+            known(&account["error"]["message"])
+        ));
+    }
     if let Some(processes) = data["client"]["processes"].as_array() {
         let rows: Vec<Value> = processes
             .iter()
@@ -804,6 +831,35 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn info_displays_account_login_logout_and_read_failure() {
+        let mut value = json!({"ok":true,"data":{"command":"info","account":{
+            "ok":true,"logged_in":true,"display_name":"测试账号","user_name":"test-user",
+            "user_id":"900719925474099313","account_type":"企业账号","is_enterprise":true}}});
+        let text = render(&value, OutputMode::Text);
+        for expected in [
+            "当前账号: 测试账号（已登录）",
+            "账号名: test-user",
+            "用户 ID: 900719925474099313",
+            "账号类型: 企业账号",
+        ] {
+            assert!(text.contains(expected), "missing {expected}: {text}");
+        }
+        assert_eq!(
+            serde_json::from_str::<Value>(&render(&value, OutputMode::Json)).unwrap(),
+            value
+        );
+        value["data"]["account"] = json!({"ok":true,"logged_in":false});
+        let text = render(&value, OutputMode::Text);
+        assert!(text.contains("当前账号: 未登录"));
+        assert!(!text.contains("用户 ID:"));
+        value["data"]["account"] =
+            json!({"ok":false,"error":{"code":"SHELL_CLI_MISSING","message":"后端不存在"}});
+        let text = render(&value, OutputMode::Text);
+        assert!(text.contains("当前账号: 无法读取 [SHELL_CLI_MISSING] 后端不存在"));
+        assert!(!text.contains("当前账号: 未登录"));
+    }
 
     #[test]
     fn automatic_mode_only_uses_terminal_for_default() {

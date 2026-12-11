@@ -12,6 +12,8 @@ const launcher = path.resolve(__dirname,"../../bin/xbot-cli.cjs");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(),"xbot-npm-web-session-"));
 const a = {...process.env,LOCALAPPDATA:scratch,XBOT_NO_UPDATE_NOTIFIER:"1"};
 delete a.XBOT_WEB_PIPE; delete a.XBOT_WEB_TAB_ID; delete a.XBOT_WEB_SESSION;
+// Exercise the ordinary terminal fallback even when this test is run by Codex.
+delete a.CODEX_THREAD_ID; delete a.CODEX_SESSION_ID;
 const b = {...a,XBOT_WEB_SESSION:"second-"+randomUUID()};
 const report = {launcher,cases:[],sdk_runtime_verified:false};
 async function cli(env,...args) {

@@ -69,6 +69,10 @@ fn info_aggregates_client_runtime_and_health_without_failing_on_broken_channels(
     assert!(data["cli"]["version"].is_string());
     assert!(data.get("client").is_some());
     assert_eq!(data["shell_cli"]["ok"], false);
+    assert_eq!(data["account"]["ok"], false);
+    assert_eq!(data["account"]["error"]["code"], "SHELL_CLI_MISSING");
+    assert_eq!(data["account"]["error"]["details"]["backend"]["path"], path);
+    assert_eq!(data["partial"], true);
     assert_eq!(data["studio_mcp"]["ok"], false);
     assert_eq!(data["runtime"]["ok"], false);
     assert_eq!(data["health"]["ok"], false);

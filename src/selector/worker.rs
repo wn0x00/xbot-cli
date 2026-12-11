@@ -109,6 +109,9 @@ fn run(args: Vec<OsString>, python: &OsString, timeout: u64, scratch: &Path) -> 
         std::env::current_exe()
             .map_err(|error| BackendError::new("INTERNAL", error.to_string()))?,
     );
+    command
+        .arg("--shell-cli")
+        .arg(runtime::installation::shell().path);
     crate::web::session::inherit_for_worker(&mut command);
     let output = runtime::run_capture(command, timeout).map_err(|error| {
         if error.code == "SHELL_CLI_MISSING" {

@@ -22,8 +22,10 @@ xbot-cli update --check
 操作影刀客户端前，先确认客户端状态与实际 MCP 通道：
 
 ```powershell
-xbot-cli info --json    # 一条命令汇总客户端版本、安装目录、MCP 协议（6.3 / 6.4）、运行状态与通道健康（通道异常降级为字段错误，不整体失败）
+xbot-cli info --json    # 汇总当前账号、客户端版本、安装目录、MCP 协议（6.3 / 6.4）、运行状态与通道健康（通道异常降级为字段错误，不整体失败）
 ```
+
+`info` 的终端输出包含当前登录状态、显示名、账号名、用户 ID 和账号类型。JSON 的 `data.account` 来自官方 `auth current`：`ok`、`logged_in`、`user_id`（字符串）、`user_name`、`display_name`、`account_type`、`is_enterprise`；未登录时身份字段为 null，读取失败时为 `ok=false/error` 并设置 `partial=true`。
 
 > [!TIP]
 > 离线帮助（`help` / `schema` / `version`）、浏览器自动化（`web`）、Windows 自动化（`win32`）和企业开放平台（`oapi`）按各自前提独立使用，**并不强制要求打开影刀设计器**。
@@ -228,6 +230,8 @@ xbot-cli web selector e7 e8 --name 预约组 --locator-mode xpath --browser edge
 
 已有页面/ref 绑定保留原浏览器管道与标签页；原页关闭会报 `WEB_CONTEXT_CHANGED`，可用 `web active --browser <id>` 重新绑定。存在多个用户目录、无法确认共享接口的目标时返回 `WEB_UIA_PROFILE_AMBIGUOUS`；显式 `XBOT_WEB_PIPE` 和影刀 CEF 不启用共享连接。旧客户端不支持共享接口时仍限时等待原管道；失败的 JSON 包含 `shared_connection` 原因，新绑定还提供 `connection_attempts` 和 `waited_ms`。已连接后的握手或动作失败不换连接重放，也不因占用启动浏览器。
 
+页面绑定和快照默认跟随 Codex 的 `CODEX_THREAD_ID`，缺失时使用 `CODEX_SESSION_ID`，因此 Agent 每次新建 Shell 仍能沿用本会话的 ref。没有 Agent 标识时按调用终端隔离。其他 Agent 若每条命令都新开 Shell，须为整组 open/active、snapshot、元素动作及 selector 命令固定相同的 `XBOT_WEB_SESSION` 后重新采集；不同并行任务使用不同值。显式 `XBOT_WEB_SESSION` 优先于自动识别。不同会话、浏览器和页面的 ref 仍不可混用；页面导航/刷新后须重新 snapshot。
+
 影刀以管理员权限运行、CLI 使用普通权限时，系统可能拒绝写入浏览器或共享管道。CLI 遇到这个确切权限错误后自动发起 Windows UAC 请求；用户同意后，仅由临时的管理员连接助手打开该管道，原命令继续在当前 CLI 执行，参数、stdin、输出和页面绑定保持不变。`browser_context.elevated=true` 表示本次连接使用了助手。连接关闭后助手退出；不安装后台服务，不重启影刀，不重放已执行的请求。
 
 UAC 必须由用户确认，CLI 不能绕过。取消时返回 `WEB_ELEVATION_CANCELLED`，助手启动或连接失败返回 `WEB_ELEVATION_FAILED`，两者均不自动重试。无人值守或不希望弹出 UAC 时设置 `$env:XBOT_WEB_ELEVATE='0'`；移除该环境变量恢复自动请求。禁用提权或已是管理员但仍被拒绝时，共享接口返回 `WEB_UIA_ACCESS_DENIED`，直接管道返回 `WEB_BRIDGE_ACCESS_DENIED`，可检查运行账号/系统策略或手动在管理员 PowerShell 运行 CLI。未发现/无法连接仍返回 `WEB_BRIDGE_UNAVAILABLE`。
@@ -235,6 +239,8 @@ UAC 必须由用户确认，CLI 不能绕过。取消时返回 `WEB_ELEVATION_CA
 ### 当前应用元素库（`selector`）
 
 直接使用当前打开的应用，自动完成采集、入库、备份、保存和 reload，无需退出编辑器或填写应用目录。`--group` 支持已有 Web 分组的名称或 ID；新建省略时，按采集页面标题复用同名 Web 分组，多个同名分组按元素库顺序使用第一个，仅无匹配分组时创建，分组与元素一并写入；标题为空需显式指定分组。更新省略时保留原组，查询/删除省略时不限定分组。显式指定的分组名或元素名称不唯一时须使用准确 ID。生成定位时补充文字、名称等语义条件，并校验实际命中节点与所选元素一致，避免仅凭 `/` 等宽泛条件定位。
+
+工程目录由官方 `auth current` 的当前登录 `userId` 与 Studio 的当前 `app_id` 共同确定，固定为 `%LOCALAPPDATA%\ShadowBot\users\<userId>\apps\<app_id>\xbot_robot`，同时核对 package.json 的 UUID。其他账号同 UUID 的缓存不参与选择，无需移动或删除。操作结果包含 `user_id` 和 `project_dir`，查询时可用 `selector search --json` 核对。无法确认登录、当前账号没有该工程或执行中账号/应用切换时停止，不回退其他账号，也不按修改时间猜目录。
 
 ```powershell
 xbot-cli selector create e7 --name "查询" --browser edge
@@ -364,6 +370,6 @@ xbot-cli tool browser list --json
 | `XBOT_MCP_ENDPOINT` | 指定非默认 Studio MCP HTTP 地址 |
 | `XBOT_MCP_MODE` | 强制 MCP 协议模式：`auto`（默认）/ `legacy` / `copilot` |
 | `XBOT_UIA_PYTHON` | 指定安装了 `uiautomation` 的 Python 可执行文件路径 |
-| `XBOT_WEB_SESSION` | 多脚本并发操作浏览器时隔离各自的页面绑定会话 |
+| `XBOT_WEB_SESSION` | 显式指定页面绑定会话；跨 Shell 的 Agent 为所有相关命令使用相同值，并行任务使用不同值，覆盖默认 Codex/终端会话识别 |
 | `XBOT_OAPI_ACCESS_KEY_ID` / `XBOT_OAPI_ACCESS_KEY_SECRET` | 以环境变量方式提供企业开放平台密钥（优先级高于本地登录文件） |
 | `XBOT_OAPI_BASE_URL` | 指定专有云开放平台地址（默认 `https://api.yingdao.com`） |

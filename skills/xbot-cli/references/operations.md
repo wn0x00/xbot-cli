@@ -130,7 +130,7 @@ xbot-cli web xpath <ref> --browser edge --json
 
 `web` 通过 Chrome Bridge/CDP，不调用 browser-use-mcp，不要求 Studio。浏览器 ID 取自 list；installed/registered/webSupported 不证明扩展在线，Firefox 可查询但当前不能操作。显式 `--browser` 每条都传，不自动沿用上一条选择，也不离线回退另一浏览器。
 
-open/active 绑定管道与标签，用户切换活动标签不会自动换页；active 显式重绑，goto 在受控页跳转。`XBOT_WEB_SESSION` 隔离脚本绑定，不创建独立 profile；`XBOT_WEB_PIPE/TAB_ID` 可指定上下文，绑定过期后重绑。显式 pipe 与 browser 冲突会拒绝。
+open/active 绑定管道与标签，用户切换活动标签不会自动换页；active 显式重绑，goto 在受控页跳转。默认按 Codex 的 `CODEX_THREAD_ID`（缺失时 `CODEX_SESSION_ID`）保持跨 Shell 的绑定和快照；没有这些标识时按调用终端隔离。其他 Agent 每条命令新开 Shell 时，应为 open/active、snapshot、元素动作及 selector 命令设置相同的 `XBOT_WEB_SESSION` 后重新采集；不同并行任务使用不同值，不能仅在 snapshot 那次设置。显式 `XBOT_WEB_SESSION` 优先于自动识别，只隔离绑定，不创建独立 profile；`XBOT_WEB_PIPE/TAB_ID` 可指定上下文，绑定过期后重绑。显式 pipe 与 browser 冲突会拒绝。
 
 Chrome/Edge 管道被占用时 CLI 优先尝试 UIAutomation 共享连接；Windows 231 不代表正在运行流程。权限不足会请求用户确认 Windows UAC，临时助手只负责连接，结果仍回到当前终端，连接关闭后助手退出；取消后不自动重试。无人值守可设置 `XBOT_WEB_ELEVATE=0`，权限错误按提示核对账号/权限。已有页面/ref 始终固定原标签页，`WEB_CONTEXT_CHANGED` 时先 active 重新绑定再采集。显式 pipe 与 CEF 不启用共享连接，多个用户目录无法确认目标时拒绝切换。连接成功后的动作/握手错误不会换连接重放。
 
@@ -156,7 +156,7 @@ XPath 来自当前 DOM 并验证身份、作用域和唯一性。`web xpath` 单
 ### 元素库增删改查
 
 1. 确认当前打开的应用；可用 --expect-app 断言身份。先 `selector search <关键词>` 获取元素 ID、名称、分组及定位模式；--group 接受已有 Web 分组的完整名称或 ID，--details 返回定位 XML 和截图路径。查询不保存，有未保存修改时会提示结果来自最近保存版本。
-2. 用当前 web snapshot 的真实 ref 新增或更新，多个同文档 ref 作为样本生成完整相似组；实际匹配数 count 可大于样本数 sample_count，须覆盖全部样本并核对完整组成员，单元素须唯一匹配。CLI 自动识别工程目录、采集定位及红框截图并入库，不需要填写 app-id、app-dir 或输出文件。新增省略 --group 时按采集页面标题复用同名 Web 分组，多个同名分组按元素库顺序使用第一个，无匹配时才创建；标题为空时须显式指定。更新省略时保留原组。核对定位对应的文字/语义条件和实际匹配对象，避免宽泛定位误选其他页面上的元素。
+2. 用当前 web snapshot 的真实 ref 新增或更新，多个同文档 ref 作为样本生成完整相似组；实际匹配数 count 可大于样本数 sample_count，须覆盖全部样本并核对完整组成员，单元素须唯一匹配。CLI 按客户端当前登录 userId 与当前编辑 app_id 确认工程目录，结果含 user_id/project_dir；其他账号的同 UUID 副本不影响选择，也不得移走或删除它们来消歧。账号未知、当前账号缺少工程或操作中账号切换时停止，不能按目录顺序或修改时间猜。CLI 自动采集定位及红框截图并入库，不需要填写 app-id、app-dir 或输出文件。新增省略 --group 时按采集页面标题复用同名 Web 分组，多个同名分组按元素库顺序使用第一个，无匹配时才创建；标题为空时须显式指定。更新省略时保留原组。核对定位对应的文字/语义条件和实际匹配对象，避免宽泛定位误选其他页面上的元素。
 3. update/delete 按准确 ID 或完整名称定位，同名须用 ID。update 只在显式 --name/--group 时改名/换组，否则保留名称、分组及未知字段，ID 始终保留；delete 的 --group 限定删除范围。只按已授权的目标执行，不批量删除。
 
 ```powershell
@@ -198,7 +198,7 @@ ref 绑定进程实例、窗口、祖先链和 RuntimeId；缺身份拒绝动作
 <a id="mcp"></a>
 ## MCP 兼容与能力发现
 
-`info` 汇总读取 cli.version、运行 client.version/processes、shell_cli.backend、studio_mcp provider/endpoint、运行状态（runtime）与通道健康报告（health）；后端目录可能被覆盖，不代表运行客户端版本。任一通道失败降级为字段错误，整体仍返回 ok，检查 partial/detection_complete。多实例或不可读路径保留未知。
+`info` 汇总读取 cli.version、运行 client.version/processes、当前账号（account）、shell_cli.backend、studio_mcp provider/endpoint、运行状态（runtime）与通道健康报告（health）；后端目录可能被覆盖，不代表运行客户端版本。account 来自官方 auth current，含 ok/logged_in、user_id（字符串）、user_name、display_name、account_type、is_enterprise；未登录时身份字段为 null，读取失败为 ok=false/error。任一通道失败降级为字段错误，整体仍返回 ok，检查 partial/detection_complete。多实例或不可读路径保留未知。
 
 legacy 常用 `/api/v1/mcp`，copilot 常用 `/api/v1/copilot-mcp/mcp`；按实际接口发现分流。copilot 提供 xbot-bash/execute_cell，旧版块 JSON/按 block_id 运行快照等没有完全对应接口，缺能力返回 `MCP_CAPABILITY_UNAVAILABLE`。
 

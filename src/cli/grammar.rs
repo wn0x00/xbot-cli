@@ -89,7 +89,7 @@ pub(crate) enum Group {
         #[arg(long)]
         global: bool,
     },
-    /// 汇总客户端、运行状态与通道健康信息
+    /// 汇总当前账号、客户端、运行状态与通道健康信息
     Info,
     /// 输出 CLI 版本
     Version,
