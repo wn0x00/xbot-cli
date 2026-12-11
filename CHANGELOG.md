@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.12.15](https://github.com/wn0x00/xbot-cli/compare/v0.12.14...v0.12.15) (2026-12-11)
+
+- 修复 Agent 跨 Shell 调用后无法操作快照元素的问题。
+- 元素库按当前登录账号和应用 UUID 精确选择目录，避免操作其他账号的副本。
+- 元素库结果增加 `user_id`、`project_dir`，便于核对。
+- `info` 新增当前账号信息，支持终端和 JSON 输出。
+- 同步 Skill、帮助及使用手册。
+
 ## [0.12.14](https://github.com/wn0x00/xbot-cli/compare/v0.12.13...v0.12.14) (2026-12-10)
 
 v0.12.14 — 指令模块自动初始化与 Skills 精简
