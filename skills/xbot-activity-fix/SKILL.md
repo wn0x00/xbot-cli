@@ -5,64 +5,80 @@ description: 诊断和维护已有影刀指令、指令集及调用流程，处�
 
 # 影刀指令维护
 
-从真实故障版本、入口、输入和业务状态恢复预期行为。指令工程用 `activity open/current/save/exit`，源码、参数和运行用 flow；普通应用用 app。命令查 [xbot-cli](../xbot-cli/SKILL.md)，补丁涉及参数或业务契约时只读 [开发规范](../xbot-activity-dev/SKILL.md) 的相关部分。
+按“直接进入目标 → 读取故障 → 最小修复 → 验证保存 → 退出”执行。下列命令已绑定操作步骤；按条件选路径，不把全部示例顺序执行。补充参数只查 [CLI 对应章节](../xbot-cli/references/operations.md)，不预先加载全部 Skill 和参考文档。
 
-## 维护边界
+## 快速进入目标
 
-- **未经用户明确允许，禁止调整已有指令/模块的启用禁用状态、分组和名称**，包括测试时暂改后恢复。普通修复、整理或完善文案不包含这些授权；修改前记录原值，保存重开后比较。已有明确授权按范围执行，不重复询问。
-- **已有指令编码禁止修改，用户要求时也必须拒绝：**“不能修改已有指令编码；已发布指令修改指令编码将影响线上调用。”可最小修复业务源码，必须保留 `activity_code`、namespace、filename、flow_id、function、原型身份键及调用绑定；不得改名、删旧重建或改注册绕过。获准改显示名也只能改独立展示字段，与编码绑定则拒绝该部分；另建独立指令需用户要求并保留旧入口。
-- **保留指令模块的标准测试结构：** 业务函数、test/test_*、main 按[开发约定](../xbot-activity-dev/SKILL.md#module-test)保留。main 开头调用测试函数；测试函数开头以 `if "xbot_extensions" in __file__:` 判断，正式扩展环境立即 `return` 后继续 main；开发环境用固定参数调用同一业务函数，末尾必须 `exit()`，阻止 main 后续业务重复执行。这是正常控制流，不得当成重复调用、异常退出或临时接线删除、改为 return、移出 main 或另加开关；收尾清理也不能移除该测试函数或接线。
-- 只调查、只复现、只验证按指定范围执行；完整维护连续完成诊断、修复、验证和收尾，不逐步索取确认。发布与真实业务写动作依照任务授权。
+接到维护任务后，第一条客户端命令从下表选一条；示意 ID 替换为真实值。
+
+| 已知条件 | 第一条命令 | 成功后直接继续 |
+| --- | --- | --- |
+| 指令集 UUID 已知 | `xbot-cli activity open <activity-id> --json` | 从返回的 app/flows 定位模块，不再 current、info、list 重复确认同一信息 |
+| 普通应用 UUID 已知 | `xbot-cli app open <app-id> --json` | 同上；后续保存/退出使用 app |
+| 用户明确维护当前已打开工程，未给 UUID | `xbot-cli app current --json` | 记录实际 app_id、robot_type 和 flows，已是目标且为编辑模式就不再 open |
+
+只有名称时，普通应用先 `app list --search '名称' --page 1 --page-size 20 --json`，按准确 ID 打开；指令集已有开放平台凭据才用 `activity list --search '名称' --json`，未配置则从当前工程或用户提供的 UUID 确认，不为打开编辑器先申请 OAPI 凭据。多个候选必须消歧。
+
+**打开前不固定执行 Get-Command、version、全局 help、全量 schema、info 通道诊断、全库列表或磁盘扫描。** 已知 ID 直接 open，客户端兼容由 CLI 处理；仅用法未知、CLI 不可用、参数不支持或命令失败时，查一次对应叶命令 help/schema 或运行 info 诊断。已有本次有效结果就复用；账号/实例有明确约束但未核实，或现场变化时，补必要的身份核对。open 返回 `already_open` 且为同一编辑工程就继续；目标冲突先查 current，不默认 `--force --yes` 关闭其他工程。超时先核对实际打开状态，不盲目重发 open。
 
 <a id="workflow"></a>
 ## 维护流程
 
-按相关步骤执行并记录结果，无须新增报告或任务模板文件，也不依赖平台任务下发/回传。
+以下使用 `<id>` 表示已确认的工程 UUID，`<flow-id>` 使用实际流程 ID。同一 Studio 命令逐条完成，不并发排队；只记录必要结果，不另建报告/任务模板，也不涉及平台任务下发回传。
 
-| 步骤 | 操作与完成依据 |
+| 步骤 | 固定命令与判断 |
 | --- | --- |
-| 确认现场 | 核实 app/flow、故障版与编辑/发布/安装版，记录错误、原运行 ID、预期/实际、受保护字段和授权范围。资产 ID 优先客户端读取；后端目录不能反推客户端版本 |
-| 还原调用与根因 | 读真实入口、输入消费、调用链、对象来源与提前退出，先核对账号、页面/窗口、记录及就绪条件；配置任务直接定位负责字段。区分直接事实、推断和缺口 |
-| 备份与最小修改 | 在工程外保留受影响源码、块/form、参数和注册/接线原文及恢复通道；hash 不能恢复原文。写前回读合并漂移，仅改根因涉及部分，保留旧契约和他人编辑 |
-| 验证与持久化 | 检查实际 diff/回读、静态、原入口与独立业务结果，按影响回归旧调用。纯文案/开关/分组无需运行业务；新增参数或元数据改动核对真实展示、保存及完整重开 |
-| 恢复与交付 | 等运行安全终态后仅恢复本任务临时值/辅助/接线并回读，保留正式补丁；无论成功或失败都关闭目标编辑器并独立确认。说明根因、改动、兼容、证据、残留和实际保存/发布/使用方/关闭状态 |
+| 1. 定位流程 | 优先用用户提供或 open/current 返回的 flows；缺少目标列表时才 `xbot-cli flow list --expect-app <id> --json`。核对错误位置、原运行 ID、故障版与当前编辑版，不能用后端目录推断版本 |
+| 2. 读取故障 | `xbot-cli flow source read <flow-id> --offset 1 --limit 200 --expect-app <id> --json`；已知故障行号就将 offset 改为附近起始行，只读受影响入口及调用链。截断则续读所需范围，不把省略内容写回。旧版 VisualFlow 按下方分流读取块 |
+| 3. 最小修复 | 工程外备份受影响源码、参数或块/form 原文；写前回读合并漂移。优先 `xbot-cli flow source edit <flow-id> --old '@before.txt' --new '@after.txt' --expect-app <id> --json` 唯一替换；确需全文写入才 `flow source write <flow-id> --file patched.py --expect-app <id> --json`，且先取得完整原文 |
+| 4. 检查改动 | 回读受影响范围，检查实际 diff 和写入返回的 static_errors；已有本轮有效静态结果就复用，缺结果或后续有改动才 `xbot-cli flow check <flow-id> --expect-app <id> --json`。静态通过不等于业务恢复 |
+| 5. 按需运行 | 需真实验收且动作已获授权时 `xbot-cli flow verify <flow-id> --expect-app <id> --timeout 600 --json`，核对原入口、真实输入消费、Out、独立业务结果及旧调用；纯文案/分组任务不运行业务 |
+| 6. 保存 | 恢复本任务临时值/辅助接线并回读；修改批次完成后 `xbot-cli activity save --expect-app <id> --json`，普通应用用 app。selector/params 已封装的保存、reload 不逐元素额外重复；元数据及新增参数按专项流程重开验收 |
+| 7. 最终退出 | 无论修复成功或失败，执行下方[关闭流程](#final-exit)，记录业务结果与编辑器关闭结果；不要在重开验收后留下打开的编辑器 |
 
-原故障复现且根因明确，或有精确确定性静态缺陷时才修复；静态确定须标明未动态复现。同样错误文字、相似候选或当前版一次成功不能证明根因。间歇问题按假设、预算与停止条件有限续试，不套固定三次规则。缺输入、未到路径、另一错误和条件未复现分别记录；必需证据缺失就交调查结论/候选补丁，不报告完整修复。
+原故障复现且根因明确，或有精确确定性静态缺陷才修复；后者标明未动态复现。同样错误文字或一次成功不能证明根因，间歇问题按假设和预算有限续试。缺输入、未到路径、另一错误、未复现及必要证据缺失分别报告，不宣称完整修复。
 
-超时/unknown 先续查原 run_id/task_id 和业务结果，不启动第二份动作。配置恢复不撤销业务副作用，未知时不热改或自动回滚。按已授权任务直接完成 save、exit 和必要重开，复核结束后仍须最终退出；exit 的作用是退出编辑器返回主页面。
+超时/unknown 先 `flow wait <run-id> --expect-app <id> --timeout 600 --json` 续查原运行，必要时 `flow logs --limit 50 --expect-app <id> --json`；发布版任务查原 `task status <task-id> --json`。动作后观察失败只补观察，不重跑、不换通道重放；配置恢复不撤销业务副作用，未知时不热改或自动回滚。命令非零退出先看 applied/phase 和回读，只补确认未完成项。
+
+## 维护边界
+
+- **未经用户明确允许，禁止调整已有指令/模块名称、启用禁用状态和分组**，包括测试时暂改后恢复；先记原值，持久化后比较。已有授权按范围执行，不重复确认。
+- **已有指令编码禁止修改，用户要求时也必须拒绝：**“不能修改已有指令编码；已发布指令修改指令编码将影响线上调用。”保留 `activity_code`、namespace、filename、flow_id、function、原型身份键和调用绑定，不用改名、删除重建或改注册绕过。获准改显示名仅改独立展示字段；另建编码需用户要求并保留旧入口。
+- **保留标准模块结构：** 业务函数 → test/test_* → main；main 开头调用测试函数，测试开头 `if "xbot_extensions" in __file__:` 命中即 return，正式环境继续 main；开发环境固定参数调用同一业务函数，末尾 `exit()` 防止 main 重复业务。不删除、改成 return、移出 main 或另加开关，收尾也保留。细节查[开发约定](../xbot-activity-dev/SKILL.md#module-test)。
+- 只调查/复现/验证按指定范围执行；完整维护持续完成修复、验收和收尾。业务动作与发布按任务授权，不能为验证擅自提交业务。
 
 <a id="final-exit"></a>
 ## 最终关闭编辑器
 
-- **无论维护结果成功、失败、受阻或未知，最终交付前都必须关闭本任务目标编辑器，返回主页面。** 保存、关闭重开验收及已授权发布全部结束后再执行最终退出；已经关闭则不为退出重新打开。
-- 先核对当前工程及运行状态；结果未知先续查原运行 ID，等运行安全终态后恢复本任务临时条件。确认应保留的改动用独立 save 保存，不为退出强行保存未验证的失败改动。指令工程执行 `activity exit --expect-app <activity-id> --json`，普通应用用 `app exit --expect-app <app-id> --json`；不关闭无关工程或窗口。
-- 退出后独立执行 `info --json`，必须取得 `data.runtime.ok=true` 且 `data.runtime.state.studio.opened=false` 的证据。退出报错或超时先核对实际状态，不循环 exit、不强制终止客户端；确实无法关闭或确认时，明确报告收尾失败、实际状态和阻塞原因，不能宣称已关闭。交付分别说明业务结果与编辑器关闭结果，业务失败不能跳过退出步骤。操作见 [CLI 退出流程](../xbot-cli/SKILL.md#exit)。
+- **成功、失败、受阻、未知都必须退出本任务目标编辑器返回主页面。** 等运行安全终态、恢复本任务临时条件，确认保留的改动独立 save；不为退出强行保存未验证的失败改动。重开验收或已授权发布结束后仍须最终退出，已经关闭则不重开。
+- 指令工程：`xbot-cli activity exit --expect-app <id> --json`；普通应用：`xbot-cli app exit --expect-app <id> --json`。随后独立 `xbot-cli info --json`，确认 `data.runtime.ok=true` 且 `data.runtime.state.studio.opened=false`。信息充分时仅此收尾读 info，不把全通道诊断前置为每一步门槛。
+- 报错/超时先核对状态，不循环 exit、不强杀客户端或关闭无关工程/窗口。无法关闭或确认时明确报告收尾失败、实际状态和阻塞原因，不能宣称已关闭。详见 [CLI 退出流程](../xbot-cli/SKILL.md#exit)。
 
 ## 输入与临时条件
 
-记录实际 CLI/客户端/provider、环境、脱敏账号和对象；app_id/expect-app 只确认工程，不能代替业务身份。路径映射到任务目录时保留触发缺陷的格式、编码、大小、权限、表结构、空值和路径字符，说明差异；路径本身致错时不能静默替换，没有读到文件不推定内容。
+记录实际客户端/provider、脱敏账号及业务对象；expect-app 只确认工程。替换文件/路径保留触发缺陷的格式、编码、大小、权限、表结构、空值和字符条件并说明差异；路径致错不能静默替换，未读文件不推定内容。运行输入用受支持接口，必要时按授权暂改参数或接辅助，样例不进入正式默认值，辅助须调用同一业务且证明原入口消费；普通应用不注册正式测试入口。仅清理本任务临时资源，回读一致才记 restored；不清会话、不在运行工程初始化 Git 或自动提交推送。
 
-运行输入优先用现场支持接口，不能传参才在授权范围暂改参数或建 test 辅助。样例不进入正式默认值，辅助调用同一业务实现并证明原流程真实消费；手工 UI 成功不能代替原调用复现。普通应用临时接线不注册正式测试入口。
+<a id="元素故障分流"></a>
+## 按任务分流
 
-收尾只清理本任务资源，不清会话、不关闭无关窗口，不在运行应用目录初始化 Git 或自动提交推送。恢复回读一致才记 restored，失败或不明记录残留。
+源码入口通常直接走上表；下列分支仅在任务涉及对应能力时进入，不预读其他分支。
 
-## 元素故障分流
-
-跟进实际失败 API/块、接收对象来源、封装及当前分支；不凭 XPath 字符串、exe 外壳、变量名、活动窗口或空快照猜平台。
-
-| 证据 | 路径 |
+| 任务/证据 | 命令与路径 |
 | --- | --- |
-| 已核实网页对象访问 DOM/XPath/frame/Shadow | [Web 维护](references/web-repair.md)，按原调用用 snapshot/xpath 验证定位；Electron/WebView 的 DOM 也走此路径 |
-| 已核实原生窗口/控件/UIA 调用 | [Windows 维护](references/windows-repair.md)，包括原生菜单和文件弹窗 |
-| 动态对象、分支不明或证据冲突 | 保留 unknown，补调用链/schema，不为探平台重跑业务动作 |
+| 参数声明/默认值/说明 | `flow params list <flow-id> --expect-app <id> --json` → 需写时 `flow params set <flow-id> --operations '@params.json' --expect-app <id> --json` → list 回读；新类型才查 types，复杂载荷才查对应 schema，见 [In/Out](../xbot-cli/references/operations.md#parameters) |
+| 旧版 VisualFlow 块 | `flow visual list <flow-id> --detail --expect-app <id> --json` → 按真实 block_id 用 visual fill/edit；现代 VisualFlow 沿用 source。块载荷不套用另一 provider，见[流程操作](../xbot-cli/references/operations.md#flows) |
+| 网页 DOM/XPath/frame/Shadow | 原页面绑定后 `web snapshot` → `web xpath <ref>` 验证原定位及业务身份；按[Web 维护](references/web-repair.md)处理。Electron/WebView 的 DOM 同样适用 |
+| 当前应用元素库 | `selector search '元素名' --details --expect-app <id> --json` 取精确 ID → 绑定原页面后 `web snapshot` 取当前 ref → `selector update <selector-id> <ref> --expect-app <id> --json` → `selector search --id <selector-id> --details --expect-app <id> --json` 回读；CLI 完成截图、保存及 reload，操作期间不额外退出重开，最终仍退出。备份及失败阶段见[元素库流程](../xbot-cli/references/operations.md#selector-library) |
+| 原生窗口/控件/UIA | `win32 list` → 指定目标 `win32 snapshot` → inspect 当前 ref；按[Windows 维护](references/windows-repair.md)限定窗口及遍历范围 |
+| 动态对象或证据冲突 | 查原 API/块、接收对象来源和调用分支，不凭 XPath 写法、exe 外壳、变量名、活动窗口或空快照猜平台，不为探平台重跑业务 |
 
-CLI 观察/准备条件、模块测试、原调用复现分别记录。影刀窗口仅在原流程操作影刀自身时作为业务目标；原 XPath 的写法不证明平台，UIA 资产与 Web 定位不能混用。
+CLI 观察、模块测试、原调用复现分别记录；影刀窗口仅在原流程操作影刀自身时作为业务目标，UIA 资产与 Web 定位不混用。动作前按实际对象去重消歧，确认唯一业务目标，集合按原用途验证覆盖；无依据下标、取首匹配或更换定位重放不能解决歧义。
 
 需要可视化指令与 Python 对照或 Flow 转 Code 时，按原 `name` / function 在 [flow-mapping 完整调用对照](https://github.com/wn0x00/xbot-cli/blob/main/docs/xbot-visual-to-xbot.md) 检索，只核对受影响条目、参数、返回与异常差异，不据候选调用重写原流程。
 
 ## 文案、开关与分组
 
-先确认界面位置、版本及旧新值；名称、状态和分组仅按明确授权调整。通过实际客户端能力维护，缺元数据接口才按 [共同流程](../xbot-activity-dev/references/metadata.md#closed-edit) 关闭后最小改文件，再验证展示、真实保存与完整重开。
+仅此类任务读取[共同流程](../xbot-activity-dev/references/metadata.md#closed-edit)：定位负责字段 → 保存退出并独立确认 → 备份后最小改文件 → 正常打开保存 → 核对展示及完整重开持久化 → 最终退出。优先受支持接口，缺接口才维护磁盘；纯源码修复不默认跑这套元数据循环。
 
 | 任务 | 参考与重点 |
 | --- | --- |
@@ -74,10 +90,8 @@ CLI 观察/准备条件、模块测试、原调用复现分别记录。影刀窗
 
 ## 完成检查与交付
 
-- **编码与配置：** 比较前后编码和调用身份；名称、开关、分组保持原值或有对应明确授权。
-- **新增参数：** 新增任一 In/Out 必须按 [新增完成清单](../xbot-activity-dev/SKILL.md#completion) 完善所属指令描述、参数声明、每项中文 label/说明及动作描述，并验证展示、真实保存和完整重开；未完成不得报告完整完成。新建独立指令走开发流程。
-- **修复与兼容：** 提供根因证据、精确补丁、可恢复备份、原入口/输入、运行 ID/终态、Out 和独立业务回执。按影响选正常、边界、拒绝、旧新兼容及未知用例；静态、模拟、辅助测试不能代替必要的原入口验证。
-- **恢复与缺口：** 记录临时恢复/残留及通过、失败、未执行、受阻、未知；本地修好、已保存、已发布、使用方恢复分别给证据。发布仅按任务要求执行，支持 `activity publish <activity-id> --log '更新说明'`，前提和确认流程见 [CLI 发布参考](../xbot-cli/references/operations.md#publishing)。
-- **编辑器关闭：** 所有验收、必要重开和已授权发布后，按[最终关闭要求](#final-exit)退出目标编辑器并独立确认；维护失败也必须执行，无法完成关闭须报告收尾失败及实际状态。
+- **保护与新增：** 比较编码及调用身份，名称/开关/分组保持原值或有明确授权。新增任一 In/Out 按[完成清单](../xbot-activity-dev/SKILL.md#completion)补齐所属指令描述、参数声明、每项中文 label/说明、动作描述及展示/保存重开验收；新建指令走开发流程。
+- **修复与兼容：** 给出根因、补丁/回读、备份、原入口/输入、运行 ID/终态、Out 和独立业务回执；按影响验证正常、边界、拒绝、旧新兼容与未知用例。必要证据缺失明确未验证，不用静态、模拟、辅助测试替代原入口验收。
+- **收尾与发布：** 记录临时恢复/残留、失败和未验证项，修好/保存/发布/使用方恢复分别取证；业务失败也按[关闭要求](#final-exit)给出独立退出结果。仅任务要求才 `activity publish <activity-id> --log '更新说明'`，前提与确认见[发布参考](../xbot-cli/references/operations.md#publishing)。
 
-不吞异常、删失败步骤、硬编码本次记录、取首匹配或无限重试掩盖故障。旧新定位在动作前按实际对象去重消歧，确认唯一业务目标后执行一次；动作已发出/未知先对账，不切定位、通道或运行 ID 重做。共享资产保留有效历史，仅改已确认引用。缺资料继续独立调查，写入前补可靠契约。
+不吞异常、删失败步骤、硬编码本次记录或无限重试掩盖故障；共享资产保留有效历史，仅改已确认引用。
