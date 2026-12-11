@@ -28,7 +28,7 @@ pub(crate) struct Cli {
     /// 明确确认高风险操作
     #[arg(long, global = true)]
     pub yes: bool,
-    /// 断言当前 Studio 应用 ID;不匹配时不执行
+    /// 仅用于 schema.requires_studio=true 的命令；断言当前 Studio 应用 ID
     #[arg(long, global = true)]
     pub expect_app: Option<String>,
 }
@@ -363,11 +363,18 @@ pub(crate) enum AppSub {
         long_about = "退出编辑器返回主页面。\n需要当前应用处于编辑模式，可用 --expect-app <app-id> 锁定目标。"
     )]
     Exit,
-    /// 发布并轮询版本确认(需 --yes)
+    /// 编辑器退出后发布，核对正式上线状态与日志(需 --yes)
+    #[command(
+        long_about = "按显式应用 ID 发布；须先保存并退出编辑器，确认客户端不忙。\n只发送一次发布请求，再轮询版本确认 Publish、isOnlineVersion=true 及指定日志。\n支持新版本和已有开发版原 ID 上线；超时不表示后端取消，先查 versions，勿重复发布。\n此命令不接受 --expect-app。"
+    )]
     Publish {
         app_id: String,
+        /// 更新日志；省略或空串使用客户端默认日志
         #[arg(long)]
         log: Option<String>,
+        /// 发布请求返回后等待上线确认的秒数；不取消后端任务
+        #[arg(long, default_value_t = 600, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
     },
     /// 版本历史
     Versions { app_id: String },
@@ -454,11 +461,18 @@ pub(crate) enum ActivitySub {
         long_about = "退出编辑器返回主页面。\n需要当前指令处于编辑模式，可用 --expect-app <activity-id> 锁定目标。"
     )]
     Exit,
-    /// 发布指令并轮询版本确认(需 --yes)
+    /// 编辑器退出后发布指令，核对正式上线状态与日志(需 --yes)
+    #[command(
+        long_about = "按显式指令 ID 发布；须先保存并退出编辑器，确认客户端不忙。\n只发送一次发布请求，再轮询版本确认 Publish、isOnlineVersion=true 及指定日志。\n支持新版本和已有开发版原 ID 上线；超时不表示后端取消，先查 versions，勿重复发布。\n此命令不接受 --expect-app。"
+    )]
     Publish {
         activity_id: String,
+        /// 更新日志；省略或空串使用客户端默认日志
         #[arg(long)]
         log: Option<String>,
+        /// 发布请求返回后等待上线确认的秒数；不取消后端任务
+        #[arg(long, default_value_t = 600, value_parser = clap::value_parser!(u64).range(1..=MAX_TIMEOUT_SECS))]
+        timeout: u64,
     },
     /// 指令版本历史
     Versions { activity_id: String },

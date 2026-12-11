@@ -1,6 +1,6 @@
 # CLI 操作参考
 
-目录：[通用参数与发现](#discovery) · [应用与源码](#flows) · [In/Out](#parameters) · [运行与恢复](#runs) · [Web](#web) · [元素库](#selector-library) · [Windows](#windows) · [MCP](#mcp) · [依赖与安装](#environment) · [企业 API](#oapi)。每节按命令列出能力和参数；只读所需章节。示例是独立操作，替换真实 ID/ref 后按任务选择执行。exit 见 [主文件](../SKILL.md#exit)。
+目录：[通用参数与发现](#discovery) · [应用与源码](#flows) · [发布与恢复](#publishing) · [In/Out](#parameters) · [运行与恢复](#runs) · [Web](#web) · [元素库](#selector-library) · [Windows](#windows) · [MCP](#mcp) · [依赖与安装](#environment) · [企业 API](#oapi)。每节按命令列出能力和参数；只读所需章节。示例是独立操作，替换真实 ID/ref 后按任务选择执行。exit 见 [主文件](../SKILL.md#exit)。
 
 PowerShell 中 `@file` 必须作为字符串传递，例如 `'@params.json'`、`'@C:\任务目录\before.txt'`；裸写 `@params.json` 会被按 splatting 语法解析并报错。先替换 `<app-id>` 等示意占位符，再执行选中的命令，不能整段无条件粘贴运行。
 
@@ -16,12 +16,18 @@ PowerShell 中 `@file` 必须作为字符串传递，例如 `'@params.json'`、`
 | `help [命令路径]` / `schema [命令路径]` | 逐层查看可用子命令；叶命令列出必填项、类型、默认值、取值、输入结构及副作用。help 默认文本，schema 默认 JSON，均可离线使用 |
 | `version` / `info` | 前者查看正在调用的 CLI 版本；后者读取客户端、账号、工程、运行状态与通道健康，检查 partial，不从后端安装目录猜运行版本 |
 | `--json` / `--format auto/text/json/pretty` | 显式 JSON 用于程序解析；与 --format 不同时传。auto 通常终端文本/管道 JSON，snapshot 在管道仍为文本 |
-| `--expect-app <ID>` | 执行前断言当前 Studio 工程；不切换工程，也不确认业务账号/页面/窗口 |
+| `--expect-app <ID>` | 仅 `schema.requires_studio=true` / supports_expect_app=true 的叶命令接受，执行前断言当前 Studio 工程；不切换工程，也不确认业务账号/页面/窗口 |
 | `--dry-run` | 支持该选项的命令仅本地验证输入、预览动作；不验证实时工程、权限或后端接受性。先查 schema.supports_dry_run |
 | `--yes` | 已获任务授权时通过发布、回收、force 等命令的确认门槛；不代替授权或业务验证 |
 | JSON/文本输入 | 按叶 schema 使用字面量、`'@file.json'` 或 `-` stdin；--file 通常接文件路径而不加 @。一次仅一个参数消费 stdin |
 
 安装、升级及 Skill 同步见[依赖与安装](#environment)。没有列在帮助中的兼容旧入口不作为新流程首选；先发现能力再调用，不能根据其他 CLI 的命令名猜用法。
+
+全局帮助中出现 --expect-app 不代表每个命令可用。app/activity 的 current/save/exit、依赖、元素库及大多数 flow 命令可用；publish/versions/detail/open/view/list/recycle、task、Web、Win32、oapi、info、flow params types 不用。无关命令传该参数会 BAD_ARGS，且未执行动作；核对显式 ID/当前账号后修正命令，不移除真正用于 Studio 写入的断言。
+
+同一 Studio 的写入、save/reload、selector、params、exit 按顺序完成，不与用户编辑或另一 Agent 并发。动作后的读取失败与动作失败分开，保留 applied/phase 和原始错误；超时不取消客户端已受理的任务。普通读命令可重查，写/运行命令先回读实际状态再决定。`info` 顶层 ok 不代表每个通道正常，要看 partial 和具体字段；发布门槛用 shell_cli.state 的原始布尔值，不能从窗口已消失猜空闲。
+
+PowerShell 的 npm 安装可用 `xbot-cli.cmd` 避开 .ps1 对 stderr 的 NativeCommandError 包装；错误原因看 CLI 的 error.code/message/data 与退出码，不把包装本身当作 Node 故障。
 
 <a id="flows"></a>
 ## 应用、流程与源码
@@ -37,8 +43,8 @@ PowerShell 中 `@file` 必须作为字符串传递，例如 `'@params.json'`、`
 | `app current` / `activity current` | 读取当前资源完整信息；activity 会核对资源类型 |
 | `app save` / `activity save` | 保存、编译及静态检查；用 --expect-app 锁定工程 |
 | `app exit` / `activity exit` | 退出编辑器返回主页面；无需 --yes |
-| `app publish <ID>` / `activity publish <ID>` | `--log <更新日志>`；支持 --dry-run，实际发布需 --yes，检查确认版本 |
-| `app versions <ID>` / `activity versions <ID>` | 查询发布历史，用于发布前后核对 |
+| `app publish <ID>` / `activity publish <ID>` | `--log <更新日志>`、`--timeout 600`（1–86400，确认等待秒数）；支持 --dry-run，实际发布需 --yes，须先退出编辑器，不接受 --expect-app |
+| `app versions <ID>` / `activity versions <ID>` | 查询服务端版本，可能含 Development；核对 ID、状态、在线标志、日志和修改账号 |
 | `app detail <ID>` / `activity detail <ID>` | 查询资源详情 |
 | `app recycle <ID>` / `activity recycle <ID>` | 移入回收站，需任务授权和 --yes |
 
@@ -76,7 +82,7 @@ xbot-cli flow code edit <flow-id> --old '@before.txt' --new '@after.txt' --expec
 
 指令工程使用 `activity open/view/current/save/exit/publish/versions/detail/recycle`，共享 `flow` 和 `python package`；没有 `activity create`。`activity list` 需要开放平台凭据，open 不需要；分页按筛选后的指令计数，`--all` 从指定页开始扫描，有扫描上限，检查 complete/truncated，未扫完时 total/pages 可为 null。`activity current/save/exit` 会核对当前资源是指令。
 
-发布仅按任务授权执行；`app publish <app-id>` / `activity publish <activity-id>` 都支持 `--log '更新说明'`、离线 `--dry-run`，实际发布需 `--yes`。核对返回的 confirmed/version_id 和版本历史；超时先查原发布结果，不重复发布。回收同样需明确任务授权及 `--yes`。
+回收会影响后续使用，按明确目标 ID 和任务授权执行，需 `--yes`；超时先查详情/列表，不直接再次回收。发布按下节执行。
 
 ```powershell
 xbot-cli activity open <activity-id> --json
@@ -97,6 +103,27 @@ copilot source 默认 200 行、上限 2000 行，另受 40 KiB 预算约束，�
 copilot VisualFlow 仅提交 body，Studio 提供 main、脚手架及已声明 In；普通 Python 业务放 CodeFlow。精确编辑保留 `_block` 等客户端注解，以编译后已持久化源码为下次基线。写入成功但 ready_to_run/诊断未完成时只补检查，不重复写。
 
 legacy 编辑后回读块与 form；`fill_errors` 只修失败 block_id，不能整批重放已应用修改。具体插入/删除/填字段格式查叶命令 schema，不跨版本猜块结构。
+
+create 会创建真实模块并可能初始化示例参数，记录返回 ID 后再改，不因后续读取失败再次 create。code/source write 是整份替换，edit 默认要求唯一原文；不能用 --replace-all 掩盖多个匹配。visual enable/disable 只在用户授权该状态调整后使用，保留已有分组/名称与指令编码约束。list/get/source read 的分页或截断不是完整源码，先取齐所需范围再写。
+
+<a id="publishing"></a>
+## 发布与结果恢复
+
+1. 用 info 核对当前客户端登录账号与目标工程，查对应 app/activity versions，确认没有他人刚产生的版本或未完成发布。已有账号不同的历史版本不等于正在并发，但须协调本次编辑/发布目标。多个本地账号的同 UUID 不能互换工程目录。
+2. 完成源码/参数/元素库修改和必要验收，逐条等待写入及 reload 结束，再 save 并处理静态错误。用 app/activity exit 退出编辑器返回主页面；info 中 `data.shell_cli.state.hasStudioOpened=false`、`isStudioBusy=false` 才继续。exit 失败先读实际状态并处理原错误，不循环退出或强杀客户端；关闭状态不证明发布内容已正确上传。
+3. 按显式 ID 预览并发布：`activity publish <activity-id> --log '更新说明' --timeout 600 --dry-run --json`，核对后用 `--yes` 替换 `--dry-run`；普通应用对应 app。省略或空 log 使用客户端默认日志；需要更新说明必须显式填写。publish 不使用 --expect-app，不自动保存/退出编辑器，门槛未满足返回 PUBLISH_STUDIO_NOT_READY、applied=false。
+4. CLI 只发送一次官方 console app publish 请求，再只读轮询。--timeout 默认 600 秒，从发布请求返回后开始计算；请求自身最多等待 180 秒，读取有独立传输开销，因此总耗时可能更长。超时不取消已排队任务，也不证明未上传。运行中的本机 CLI 发布互斥，不覆盖其他账号/电脑的服务端编辑。
+5. 成功须 confirmed=true，核对 version_id、version_status=Publish、is_online_version=true、log。支持新版本以及已有 Development 原 ID 上线；旧在线版本和相同历史日志不能作为本次成功。官方发布接口不支持固定版本 ID，CLI 的前后核对不能替代服务端版本锁；不以 task run 代替上线确认，也不因发布授权而启动业务。
+
+| 结果/阶段 | 下一步 |
+| --- | --- |
+| PUBLISH_BUSY / PUBLISH_STUDIO_NOT_READY，applied=false | 本次未提交；处理原发布或编辑器状态后，重新核对目标再执行 |
+| PUBLISH_NOT_CONFIRMED，stage=uploaded_only | 观察到 Development，只能证明开发版存在，未确认上线；继续只读查 versions 和客户端上传/发布日志，不自动再次 publish |
+| stage=awaiting_online / log_mismatch | Publish 尚未在线，或已在线但日志不符；保留实际版本与说明，先核查，不报上线成功、不自动覆盖日志 |
+| stage=unconfirmed / request_failed / account_unconfirmed，或 verification_error 非空 | 版本/请求/账号证据不完整；保留 baseline_versions、observed_versions、candidates、原始 call_error 与账号，查原结果；403/配置异常按真实接口处理，不归因于内容无变化 |
+| PUBLISH_CONFLICT / PUBLISH_ACCOUNT_CHANGED | 观察到其他账号、多个候选或登录切换；停止写入，协调并核对版本/内容，不覆盖别人版本 |
+
+若长时间只剩 Development，先确认前次发布请求已经结束、客户端空闲、当前账号正确、目标开发版内容和版本 ID 正确且没有并发，再按任务授权决定是否补上线。补上线仍使用公开的 app/activity publish（允许原 ID 转 Publish），不把“看到开发版”自动当作重新发版许可，不用底层工具绕过确认。操作后重新核对 ID/状态/在线标志/日志；若仍有前次任务，继续观察，不叠加提交。
 
 <a id="parameters"></a>
 ## 流程 In/Out
@@ -128,6 +155,7 @@ xbot-cli flow params list <flow-id> --expect-app <app-id> --json
 - copilot 连续不重名 upsert 合并请求，remove 或重复名称分批顺序执行；无跨请求事务。读取 completed_count/results/cause，回读现状后只补未完成项。客户端原生保存，CLI 不附加 legacy 磁盘/reload 流程。
 - legacy 适配要求目标流程已本地保存、无运行任务，操作期间不并发编辑；CLI 完成保存、本地元数据适配、reload 与回读，**此参数命令不调用 exit 关闭设计器**。失败按阶段和回读恢复，不手工重放整批。省略值的详细旧版规则见 [flow-parameters 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/flow-parameters.md)。
 - dry-run 不验证实时类型目录、表达式、权限或客户端接受性。参数声明存在也不证明原入口实际消费了该值。
+- remove/改名/改方向或类型前核对调用方与公开契约；新增参数同时完善中文 label、说明、指令描述及动作描述，按开发/维护 Skill 验收。批次不是整体事务，不能因为最后一步报错就重发全部操作。
 
 <a id="runs"></a>
 ## 运行、输出与恢复
@@ -168,6 +196,8 @@ check 传 flow_id 也可能返回 `scope:app` 静态诊断；verify 会执行。
 | `MCP_OFFLINE` / `SHELL_CLI_MISSING` | 查客户端、登录、实际安装路径和通道；不换通道重放已发出的动作 |
 
 copilot 的 running/stop_requested 仍在运行，completed 为终态成功，failed 保留堆栈，canceled 为取消；矛盾证据不算成功，legacy 仍按 canonical run_succeeded。copilot 仅保留当前一次 Studio 运行，启动下一次前保存日志；`FLOW_RUN_MISMATCH` 表示记录已替换，停止等待旧 ID，也不能重启原流程补证据。
+
+run/verify/task run 都可能产生真实业务副作用，静态检查通过不授权试运行。--no-wait 只表示已启动并返回查询标识，不表示完成；--timeout 到点后沿原 ID 续查。stop 是停止请求，须再次 status/wait 确认终态。logs 的 cursor 来自同一任务/运行，不跨 ID 复用；分页末尾或当前无新日志不证明业务结束。task 运行服务端发布版，不会自动包含未发布的本地修改。
 
 <a id="web"></a>
 ## Web 浏览器操作
@@ -247,6 +277,8 @@ open 完成页面信息观察后返回，不自动采集快照；需要确认页
 
 ref 是当前快照编号，不接受 CSS/XPath 或其他页面编号；页面变化后显式采集新快照。动作返回只说明调用结果，仍需按业务目标验证；观察失败只补 snapshot，不重放动作。selector 暂存提示不代表填写成功。快照 `--output` 不覆盖文件；role/filter/limit/offset 是部分显示，raw 查看原始文本。
 
+open/active/goto 后核对实际标题、URL 与业务登录账号，--browser 和 --expect-app 都不能代替业务身份。type/无 ref 的 press 依赖当前焦点，执行前定位确认；点击提交、Enter、check/select 也可能触发业务事件，结果不明先观察。close/reload/前进后退会改变受控页并可能丢失未提交表单，不能为获取新 ref 默认刷新；read-only eval 不能替代写动作。snapshot 不保证所有 DOM 包装节点均被采集，未显示目标时先查完整范围及 iframe，不猜 ref。
+
 支持的动作可返回 `data.python`；`runtime_verified:false` 表示未在影刀执行验证。生成失败不代表已执行动作失败。动作不附带快照，观察时显式调用 `web snapshot`；`--no-python` 可省略等价代码，旧 `--no-snapshot` 仅兼容接收；兼容 `--name` 不会持久写入元素库。
 
 只读求值示例：`web eval "return await activePage.title();" --json`。这是注入 activePage 的异步函数体，返回可序列化值；DOM 读取放 `activePage.evaluate(...)`，顶层没有 document。不用 eval 代替交互或提交工具。
@@ -289,6 +321,8 @@ xbot-cli selector delete "测试元素" --group "业务按钮"
 
 已有采集文件可用 `selector create --file capture.json --group <分组>` 或 `selector update <元素ID> --file capture.json`，输入文件归用户所有并保持原样。显式导出采集文件仍用 web selector，其 --output JSON/PNG 是用户请求的产物，不自动清理。元素库增删改查操作当前打开的应用。
 
+元素库写入会保存当前已有编辑并 reload，连续维护必须等待每次回执完成，勿紧接着并发 save/发布。失败而 applied=true 或部分阶段完成时，先 search --id 回读；create 不能直接重发，delete 先确认准确 ID 及目标仍存在。备份是 XML 历史，不能单凭它认为截图和所有工程文件均已回滚；恢复前核对当前账号/工程和编辑器状态。
+
 <a id="windows"></a>
 ## Windows 命令
 
@@ -327,6 +361,8 @@ click 默认 physical，显式 `--method invoke` 才用 InvokePattern；缺 Patt
 
 ref 绑定进程实例、窗口、祖先链和 RuntimeId；缺身份拒绝动作。当前快照最长 24 小时，动作开始即标记 used；动作不返回新树，后续动作前显式运行 `win32 snapshot`，使用新 snapshot_id/ref。`applied:true,effect_verified:false` 只说明调用返回，另验业务结果；观察失败只补快照，不重放动作。动作/快照预算按 schema，当前为 1–60 秒。独立 Python UIA 资产不能替代 CLI snapshot；持久修复见 [Windows 专题](../../xbot-activity-fix/references/windows-repair.md)。
 
+节点预算/深度导致的截断不代表控件不存在，按返回的采集完整性决定是否扩大范围。截图能成功不代表 UIA 已就绪，UIA 动作成功也不证明业务完成；窗口或进程重启后重新 list/snapshot，不沿用旧 HWND/PID/ref。禁止在动作未知时改用坐标、invoke 或另一 provider 自动重放同一提交。
+
 <a id="mcp"></a>
 ## MCP 兼容与能力发现
 
@@ -354,6 +390,8 @@ execute_cell 需要客户端绑定的工作区/探索会话，列出不等于可
 
 `XBOT_MCP_MODE=auto` 只在标准旧路径 404 时尝试同服务新路径，认证/503/断连不切换；legacy/copilot 显式选协议。`XBOT_MCP_ENDPOINT` 自定义路径不自动改写；会话仅单 CLI 进程有效，过期后当前写入/运行不重试。`XBOT_SHELL_CLI` 只选后端文件，不改变运行客户端身份。配置不能绕过目标断言和任务范围。
 
+工具 list/schema 是发现能力，不证明当前应用、工作区或浏览器前提已满足；call 的副作用以工具契约为准，不能因通用名称视为只读。先查精确 inputSchema；原生工具成功响应仍需验证业务终态，未知结果不换通道重放。优先使用已封装的公开命令，让 CLI 执行目标和阶段核对，不能用 raw call 绕过发布前置条件或用户授权。
+
 <a id="environment"></a>
 ## 依赖与安装
 
@@ -379,6 +417,8 @@ xbot-cli python package uninstall openpyxl --expect-app <app-id> --json
 缺 CLI 且任务要求安装时，分发包为 `@guanzhu.me/xbot-cli`，面向 Windows x64、Node.js 22+；已有安装不无理由重装或改 PATH。`install --skills` 写入当前目录的 `.agents/skills/`，`install --skills --global` 写入 `~/.agents/skills/`。安装三份 xbot-cli、xbot-activity-dev、xbot-activity-fix；重装覆盖这三个目录并清理旧版残留文件，定制内容先备份。旧 CLI 内置清单可能仍含旧名目录，核对版本与返回的 data.skills。
 
 新安装器把旧版 xbot-app-dev、xbot-development-standards、xbot-cli-doc 整目录移到对应 `.agents/skill-backups/`，保留定制与附加文件。`--dry-run` 不迁移或写入。通过 npm 启动器运行 `update --check` 仅检查更新，`update` 升级 CLI；直接运行原生 exe 不支持自升级。升级后重新执行所需作用域的 install --skills，已安装 Skill 不实时跟随 GitHub。
+
+安装/升级完成后用 Get-Command 和 version 核对实际执行文件，避免 PATH 仍指向旧版本；全局和工作区 Skill 分别同步，不能因 CLI 升级就假定所有安装副本更新。依赖安装器的超时与应用执行超时无关，不在安装尚未完成时发起另一次修改。
 
 <a id="oapi"></a>
 ## 企业 Open API
@@ -415,6 +455,10 @@ xbot-cli python package uninstall openpyxl --expect-app <app-id> --json
 | `oapi api list` / `oapi api schema <endpoint>` | list 可 `--search`，schema 接口名/文档ID/路径；均离线发现接口及输入输出 |
 | `oapi api call <endpoint>` | --body/--query/--path 按 schema 传 JSON，支持 @文件/-；`--file <路径>` 仅 file.upload 的 multipart；写接口需 --yes，支持 --dry-run |
 | `oapi docs [id]` | 省略 ID 列出内置接口文档，指定 ID 离线读取 |
+
+先核对凭据所属账号/企业及 auth status 的 base-url，用 check 联网验证；客户端登录账号与 oapi 凭据是两个身份。status 离线存在配置不证明凭据有效，logout 不清理环境变量覆盖。查询分页/游标/时间范围只返回相应范围，列表为空不证明资源全局不存在，查询调度不启动任务。
+
+job/task start 在不确定响应时使用原始 jobUuid/taskUuid 和相同业务幂等键续查，不能换键再次启动；job/task stop 后核对终态。--idempotent 只有支持该参数的接口使用，不能推定为所有写 API 的通用保证。transfer、账号变更、队列写入和原始 api call 都按确切目标与业务授权执行，超时先回读；dequeue 会取走/改变队列项，不是只读预览。batch-status 影响所有匹配项，先查询 from 状态范围。api call 的 path/query/body 不互换，按离线 schema 校验后读取真实服务端结果，--dry-run 不验证权限和资源存在性。
 
 ```powershell
 xbot-cli oapi auth status --json

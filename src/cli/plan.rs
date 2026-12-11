@@ -586,10 +586,14 @@ fn describe(group: &Group) -> Res<Option<Value>> {
             json!("current"),
             json!({"shell_args":app::STUDIO_SYNC_ARGS}),
         ),
-        Group::Activity(ActivitySub::Publish { activity_id, log }) => (
+        Group::Activity(ActivitySub::Publish {
+            activity_id,
+            log,
+            timeout,
+        }) => (
             "activity.publish",
             app_target(activity_id)?,
-            json!({"log": log}),
+            json!({"log": log, "timeout": timeout, "requires_closed_editor": true, "requires_idle_studio": true}),
         ),
         Group::Activity(ActivitySub::Recycle { activity_id }) => {
             ("activity.recycle", app_target(activity_id)?, json!({}))
@@ -612,9 +616,15 @@ fn describe(group: &Group) -> Res<Option<Value>> {
             json!("current"),
             json!({"shell_args":app::STUDIO_SYNC_ARGS}),
         ),
-        Group::App(AppSub::Publish { app_id, log }) => {
-            ("app.publish", app_target(app_id)?, json!({"log": log}))
-        }
+        Group::App(AppSub::Publish {
+            app_id,
+            log,
+            timeout,
+        }) => (
+            "app.publish",
+            app_target(app_id)?,
+            json!({"log": log, "timeout": timeout, "requires_closed_editor": true, "requires_idle_studio": true}),
+        ),
         Group::App(AppSub::Recycle { app_id }) => ("app.recycle", app_target(app_id)?, json!({})),
         Group::App(AppSub::Stop { task_id, reason }) => {
             nonempty(task_id, "task_id")?;

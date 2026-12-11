@@ -31,7 +31,8 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<CmdOut> {
     if cli.expect_app.is_some() && !metadata.requires_studio {
         return Err(
             BackendError::new("BAD_ARGS", "--expect-app 只适用于操作当前 Studio 的命令")
-                .with_hint("此命令使用显式资源 ID 或不依赖 Studio，请移除 --expect-app"),
+                .with_data(json!({"command":path.join(" "),"supports_expect_app":false,"applied":false}))
+                .with_hint("先查看此叶命令 schema.requires_studio；此命令使用显式资源 ID 或不依赖 Studio，请移除 --expect-app，并单独核对目标 ID 与登录账号"),
         );
     }
     if let Some(id) = cli.expect_app.as_deref() {

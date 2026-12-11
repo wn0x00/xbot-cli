@@ -62,6 +62,96 @@ fn envelope(output: &Output, expected: i32) -> Value {
 }
 
 #[test]
+fn publish_timeout_and_preconditions_are_discoverable_and_preview_is_offline() {
+    let id = "11111111-1111-1111-1111-111111111111";
+    for group in ["app", "activity"] {
+        let schema = envelope(
+            &invoke(&["schema", group, "publish", "--json"], None, None),
+            0,
+        );
+        assert_eq!(schema["data"]["requires_studio"], false);
+        assert_eq!(schema["data"]["supports_expect_app"], false);
+        let timeout = schema["data"]["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|arg| arg["name"] == "timeout")
+            .unwrap();
+        assert_eq!(timeout["defaults"], json!(["600"]));
+        for seconds in ["1", "600", "1200", "86400"] {
+            let result = envelope(
+                &invoke(
+                    &[
+                        group,
+                        "publish",
+                        id,
+                        "--log",
+                        "中文日志",
+                        "--timeout",
+                        seconds,
+                        "--dry-run",
+                        "--json",
+                    ],
+                    None,
+                    None,
+                ),
+                0,
+            );
+            assert_eq!(result["data"]["confirmation_required"], true);
+            assert_eq!(
+                result["data"]["arguments"]["timeout"],
+                seconds.parse::<u64>().unwrap()
+            );
+            assert_eq!(result["data"]["arguments"]["requires_closed_editor"], true);
+            assert_eq!(result["data"]["validation"]["runtime"], "not_checked");
+        }
+        for seconds in ["0", "86401", "18446744073709551615"] {
+            assert_eq!(
+                envelope(
+                    &invoke(
+                        &[
+                            group,
+                            "publish",
+                            id,
+                            "--timeout",
+                            seconds,
+                            "--dry-run",
+                            "--json"
+                        ],
+                        None,
+                        None
+                    ),
+                    2
+                )["error"]["code"],
+                "BAD_ARGS"
+            );
+        }
+        let rejected = envelope(
+            &invoke(
+                &[
+                    group,
+                    "publish",
+                    id,
+                    "--expect-app",
+                    id,
+                    "--dry-run",
+                    "--json",
+                ],
+                None,
+                None,
+            ),
+            2,
+        );
+        assert_eq!(rejected["error"]["code"], "BAD_ARGS");
+        assert_eq!(rejected["data"]["applied"], false);
+        assert_eq!(
+            envelope(&invoke(&[group, "publish", id, "--json"], None, None), 10)["error"]["code"],
+            "CONFIRMATION_REQUIRED"
+        );
+    }
+}
+
+#[test]
 fn missing_leaf_arguments_are_errors_but_command_groups_are_discoverable() {
     for args in [
         vec!["app", "open"],

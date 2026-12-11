@@ -12,7 +12,7 @@
 6. **最小修改。** 工程外备份受影响原文，写前回读，只改已确认的定位及必要调用。共享定位先核对全部引用；保留仍有效的旧版兼容，不改业务身份、输入输出或原有遍历含义。CLI 写入后回读并静态检查。
 7. **原入口验收。** 按影响验证真实输入和业务结果，以及必要的旧新页面、无匹配、多匹配、集合漏项等情况。仅在任务授权内执行业务动作；记录运行 ID/结果，恢复本任务临时条件并说明未覆盖项。
 
-若故障来自当前应用的元素库，先用 `selector search` 取得准确元素 ID，再用 `selector update` 更新定位和截图，保留原 ID、名称和分组；按[元素库操作流程](../../xbot-cli/references/operations.md#selector-library)检查保存、reload 和回读结果，无需退出重开编辑器。仅导出采集文件时使用 `web selector`；不为修复定位删除重建已有元素。
+若故障来自当前应用的元素库，先用 `selector search` 取得准确元素 ID，再用 `selector update` 更新定位和截图，保留原 ID、名称和分组；按[元素库操作流程](../../xbot-cli/references/operations.md#selector-library)检查保存、reload 和回读结果，操作期间无需退出重开，维护结束仍须按[最终关闭要求](../SKILL.md#final-exit)退出编辑器。仅导出采集文件时使用 `web selector`；不为修复定位删除重建已有元素。
 
 ## 采用标准
 

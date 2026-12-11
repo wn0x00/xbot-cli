@@ -214,11 +214,28 @@ pub fn cmd_schema(root: &Command, path: &[String]) -> Res<CmdOut> {
         "effects": metadata.effects,
         "context": metadata.context,
         "requires_studio": metadata.requires_studio,
+        "supports_expect_app": metadata.requires_studio,
         "supports_dry_run": metadata.supports_dry_run,
         "confirmation": metadata.confirmation,
         "input_shapes": input_shapes(&actual),
         "dynamic_schema_hint": dynamic_schema_hint(&actual),
     });
+    if matches!(actual.as_slice(), ["app" | "activity", "publish"]) {
+        data["preconditions"] = json!([
+            "hasStudioOpened=false",
+            "isStudioBusy=false",
+            "loggedIn=true"
+        ]);
+        data["result_notes"] = json!([
+            "explicit resource ID; --expect-app is rejected; save and exit the target editor first, then inspect info and versions before publishing",
+            "one official console publish request, never automatically replayed; concurrent local app/activity publish calls are rejected while a CLI publish is running",
+            "--timeout defaults to 600 seconds of confirmation after the request returns; request transport has its own 180-second timeout; timeout does not cancel a queued client operation",
+            "confirmed requires a new version or a baseline version transitioning online, versionStatus=Publish, isOnlineVersion=true and exact nonempty requested --log; historical online versions cannot confirm this request",
+            "same-ID Development-to-Publish promotion is supported; Development alone is uploaded_only, not published; missing online fields, differing log or uncertain account never confirm success",
+            "returns stage, baseline_versions, observed_versions, candidates and verification_error on unconfirmed results; inspect these and versions before deciding on a separate recovery action",
+            "account changes, multiple candidates or observed versions modified by a different account stop confirmation; this detects evidence of conflicts, not an atomic server-side lock or version pin"
+        ]);
+    }
     if actual.first() == Some(&"win32") {
         if let Some(args) = data["args"].as_array_mut() {
             for arg in args {
@@ -255,7 +272,7 @@ pub fn cmd_schema(root: &Command, path: &[String]) -> Res<CmdOut> {
             "defaults to the currently open application; --expect-app only asserts its identity; app paths, capture output and receipt paths are resolved automatically",
             "create takes current web snapshot refs or --file; update/delete target an exact element ID or name; ambiguous names fail explicitly",
             "--group accepts an existing Web group name or ID; create inserts there, update moves there, delete/search scope their lookup; omitted update group preserves the current group",
-            "without --group create reuses a Web group named after the captured page title, or creates that group atomically with the element; empty titles or duplicate title groups require explicit --group",
+            "without --group create reuses the first Web group named after the captured page title, or creates that group atomically with the element; empty titles require explicit --group",
             "update preserves ID and unknown XML; name/group change only with explicit --name/--group; refs refresh the locator and red-border screenshot in the background without activating the tab/window; omitted locator mode preserves the existing mode",
             "mutations save, reload the open editor, read back and save again; errors retain the phase receipt and applied state; never blindly repeat a partially applied create",
             "search reads the last saved Web selector store without saving; warns if the editor has unsaved changes; --details includes locator XML; no operation returns an element snapshot"

@@ -54,9 +54,11 @@ pub fn execute(group: Group) -> Res<CmdOut> {
             ActivitySub::Current => crate::studio::activity::current(),
             ActivitySub::Save => crate::studio::activity::save(),
             ActivitySub::Exit => crate::studio::activity::exit(),
-            ActivitySub::Publish { activity_id, log } => {
-                crate::studio::activity::publish(&activity_id, log.as_deref())
-            }
+            ActivitySub::Publish {
+                activity_id,
+                log,
+                timeout,
+            } => crate::studio::activity::publish(&activity_id, log.as_deref(), timeout),
             ActivitySub::Versions { activity_id } => {
                 crate::studio::activity::versions(&activity_id)
             }
@@ -83,7 +85,11 @@ pub fn execute(group: Group) -> Res<CmdOut> {
             AppSub::Current => a::app_current(),
             AppSub::Save => a::app_save(),
             AppSub::Exit => a::app_exit(),
-            AppSub::Publish { app_id, log } => a::app_publish(&app_id, log.as_deref()),
+            AppSub::Publish {
+                app_id,
+                log,
+                timeout,
+            } => a::app_publish(&app_id, log.as_deref(), timeout),
             AppSub::Versions { app_id } => a::app_versions(&app_id),
             AppSub::Detail { app_id } => a::app_detail(&app_id),
             AppSub::Run {

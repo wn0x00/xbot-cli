@@ -73,7 +73,7 @@ fn error_value(error: BackendError) -> Value {
     json!({"code":error.code,"message":error.message,"hint":error.hint,"details":error.data})
 }
 
-fn account_info(account: Value) -> Res<Value> {
+pub(crate) fn account_info(account: Value) -> Res<Value> {
     let logged_in = account["loggedIn"].as_bool().ok_or_else(|| {
         BackendError::new("ACCOUNT_INFO_INVALID", "客户端账号响应缺少布尔型 loggedIn")
     })?;
