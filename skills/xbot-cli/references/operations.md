@@ -1,13 +1,63 @@
 # CLI 操作参考
 
-目录：[应用与源码](#flows) · [In/Out](#parameters) · [运行与恢复](#runs) · [Web](#web) · [Windows](#windows) · [MCP](#mcp) · [依赖与企业 API](#environment)。示例是独立操作，按任务选择执行，参数以现场 schema 为准。exit 见 [主文件](../SKILL.md#exit)。
+目录：[通用参数与发现](#discovery) · [应用与源码](#flows) · [In/Out](#parameters) · [运行与恢复](#runs) · [Web](#web) · [元素库](#selector-library) · [Windows](#windows) · [MCP](#mcp) · [依赖与安装](#environment) · [企业 API](#oapi)。每节按命令列出能力和参数；只读所需章节。示例是独立操作，替换真实 ID/ref 后按任务选择执行。exit 见 [主文件](../SKILL.md#exit)。
 
 PowerShell 中 `@file` 必须作为字符串传递，例如 `'@params.json'`、`'@C:\任务目录\before.txt'`；裸写 `@params.json` 会被按 splatting 语法解析并报错。先替换 `<app-id>` 等示意占位符，再执行选中的命令，不能整段无条件粘贴运行。
 
 先用当前 CLI 的 help/schema 核对叶命令、参数和输出。下面 legacy/copilot 差异是适配指引，现场先发现实际 provider，未知版本不凭版本号套用磁盘字段。固定上限、状态和字段有差异时以现场 schema/有效样本为准，在本任务清单记录“CLI/客户端/provider → 目标命令或字段 → schema/样本来源 → 实际回读结果”，无需另造版本说明文件。
 
+<a id="discovery"></a>
+## 通用参数与能力发现
+
+表中 `<值>` 必填，`[值]` 可省略，`…` 表示多个位置参数；命令均以 `xbot-cli` 开头，超时单位均为秒。不要把这些记号当作实际参数。
+
+| 命令或参数 | 用法与结果 |
+| --- | --- |
+| `help [命令路径]` / `schema [命令路径]` | 逐层查看可用子命令；叶命令列出必填项、类型、默认值、取值、输入结构及副作用。help 默认文本，schema 默认 JSON，均可离线使用 |
+| `version` / `info` | 前者查看正在调用的 CLI 版本；后者读取客户端、账号、工程、运行状态与通道健康，检查 partial，不从后端安装目录猜运行版本 |
+| `--json` / `--format auto/text/json/pretty` | 显式 JSON 用于程序解析；与 --format 不同时传。auto 通常终端文本/管道 JSON，snapshot 在管道仍为文本 |
+| `--expect-app <ID>` | 执行前断言当前 Studio 工程；不切换工程，也不确认业务账号/页面/窗口 |
+| `--dry-run` | 支持该选项的命令仅本地验证输入、预览动作；不验证实时工程、权限或后端接受性。先查 schema.supports_dry_run |
+| `--yes` | 已获任务授权时通过发布、回收、force 等命令的确认门槛；不代替授权或业务验证 |
+| JSON/文本输入 | 按叶 schema 使用字面量、`'@file.json'` 或 `-` stdin；--file 通常接文件路径而不加 @。一次仅一个参数消费 stdin |
+
+安装、升级及 Skill 同步见[依赖与安装](#environment)。没有列在帮助中的兼容旧入口不作为新流程首选；先发现能力再调用，不能根据其他 CLI 的命令名猜用法。
+
 <a id="flows"></a>
 ## 应用、流程与源码
+
+`app` 操作应用，`activity` 操作指令集。下表的共享命令在两个分组中分别存在，位置 ID 使用对应资源的真实 ID。
+
+| 命令 | 参数与用途 |
+| --- | --- |
+| `app create <name>` | `--desc <描述>` 可选；创建并打开编辑器，读取返回的 app_id |
+| `app list` / `activity list` | `--search <名称>`、`--page 1`、`--page-size 20`；activity 额外支持 `--owner <账号>`、`--all`，page-size 最大 100，all 从指定页继续扫描 |
+| `app open <ID>` / `activity open <ID>` | `--timeout 60`；`--force --yes` 会先关闭当前会话，先保护已有草稿，不为普通切换默认 force |
+| `app view <ID>` / `activity view <ID>` | `--timeout 60`，只读查看，不能用于保存修改 |
+| `app current` / `activity current` | 读取当前资源完整信息；activity 会核对资源类型 |
+| `app save` / `activity save` | 保存、编译及静态检查；用 --expect-app 锁定工程 |
+| `app exit` / `activity exit` | 退出编辑器返回主页面；无需 --yes |
+| `app publish <ID>` / `activity publish <ID>` | `--log <更新日志>`；支持 --dry-run，实际发布需 --yes，检查确认版本 |
+| `app versions <ID>` / `activity versions <ID>` | 查询发布历史，用于发布前后核对 |
+| `app detail <ID>` / `activity detail <ID>` | 查询资源详情 |
+| `app recycle <ID>` / `activity recycle <ID>` | 移入回收站，需任务授权和 --yes |
+
+| 流程命令 | 参数与用途 |
+| --- | --- |
+| `flow list` / `flow get [flow-id]` | 列举流程及按实际类型读取详情；可省略 flow_id 的命令按客户端当前流程处理，需要确定目标时显式传 ID |
+| `flow create <name>` | `--kind code/visual`，默认 code；指令集 CodeFlow 自动初始化业务/测试/main 及 text(In str)/result(Out str)，普通应用保留客户端默认内容 |
+| `flow source read [flow-id]` | `--offset <起始行>` 从 1 开始，`--limit <行数>` 上限 2000；`--block-nos '10:20,25'` 读取可视化指令编号，不能与 offset/limit 混用 |
+| `flow source write [flow-id]` | `--file <UTF-8源码路径>` 整体写入；`--file -` 读 stdin，路径不加 @ |
+| `flow source edit [flow-id]` | `--old <原文或@文件>`、`--new <新文或@文件>`，默认唯一精确替换；只有明确要替换全部匹配才加 `--replace-all` |
+| `flow code read/write/edit [flow-id]` | CodeFlow 专用兼容入口；write 的 --file、edit 的 --old/--new/--replace-all 同上，read 无分页参数 |
+| `flow visual list [flow-id]` | `--detail` 返回块字段/form；`--offset` 从 0 开始、`--limit` 正整数，使用实际 block_id |
+| `flow visual edit [flow-id]` | `--file <JSON路径或->` 插入/删除块；结构用叶 schema.input_shapes，包含真实 prototype_name/block_id 等字段 |
+| `flow visual fill [flow-id]` | `--fills <JSON或@文件或->` 填块字段/分组字段，读取 fill_errors 后只补失败项 |
+| `flow visual enable <block-id>…` / `flow visual disable <block-id>…` | `--flow <flow-id>` 可选；仅在获准改变相应块状态时使用，不等于公开指令启用开关 |
+| `flow visual variables [flow-id]` | `--offset` 从 0 开始、`--limit` 正整数，读静态变量与作用域 |
+| `flow visual snapshots [flow-id]` | `--block-id <ID>` 可选，读运行后的块级快照；与 web/win32 snapshot 含义不同 |
+
+参数声明见[In/Out](#parameters)，静态检查、运行和日志见[运行与恢复](#runs)。
 
 ```powershell
 xbot-cli info --json
@@ -51,6 +101,12 @@ legacy 编辑后回读块与 form；`fill_errors` 只修失败 block_id，不能
 <a id="parameters"></a>
 ## 流程 In/Out
 
+| 命令 | 参数与用途 |
+| --- | --- |
+| `flow params types` | 离线读取已安装客户端的精确类型 ID 和适用范围，不需要猜 Python 类路径 |
+| `flow params list [flow-id]` | 回读当前流程参数，检查名称、方向、类型、初值和描述 |
+| `flow params set [flow-id]` | 必填 `--operations <JSON或@文件或->`，批量 upsert/remove；支持 --dry-run，写后 list 回读 |
+
 CodeFlow 与 VisualFlow 使用同一命令：
 
 ```powershell
@@ -75,6 +131,18 @@ xbot-cli flow params list <flow-id> --expect-app <app-id> --json
 
 <a id="runs"></a>
 ## 运行、输出与恢复
+
+| 命令 | 参数与用途 |
+| --- | --- |
+| `flow check [flow-id]` | 仅静态诊断，不运行；返回范围可能是整个 app |
+| `flow run [flow-id]` | 运行编辑版，`--timeout 600` 等待终态，保留 run_id |
+| `flow verify [flow-id]` | 静态诊断后真实运行并读取 Out，失败附日志；`--timeout 600`，无通用 --input 参数 |
+| `flow wait <run-id>` | `--timeout 600` 继续等待同一次 Studio 运行，不重新启动 |
+| `flow stop` | 停止当前 Studio 运行，随后核对终态 |
+| `flow logs` | `--cursor <游标>` 增量读取、`--limit <正整数>` 限条数，默认最多 50 条 |
+| `task run <app-id>` | 运行已发布应用；重复 `--input 'KEY=VALUE'` 或 `--inputs-json <JSON或@文件或->`，后者同名键优先；`--no-wait` 立即返回 task_id，默认 `--timeout 600` 等终态 |
+| `task status <task-id>` / `task logs <task-id>` | 查原任务终态和日志；logs 支持 `--cursor <游标>`，没有 task wait |
+| `task stop <task-id>` | `--reason <原因>` 可选，停止该发布版任务，不使用 Studio run_id |
 
 ```powershell
 xbot-cli flow check <flow-id> --expect-app <app-id> --json
@@ -104,9 +172,45 @@ copilot 的 running/stop_requested 仍在运行，completed 为终态成功，fa
 <a id="web"></a>
 ## Web 浏览器操作
 
-仅 `web snapshot` 返回页面树。默认 AccTree 无障碍树概览，先列 iframe 目录，子文档与深层区域折叠；默认输出上限 10000 字符，名称/属性长文本标记截断。`--snapshot-view acctree/tree/compact/table/jsonl` 切换 AccTree、连接线树形、紧凑层级、表格、逐行 JSON；JSON Lines 只有可解析的 JSON 记录，含版本、节点、框架及分页/警告摘要。`raw` 查看后端原始文本。
+网页命令均可显式传 `--browser <浏览器ID>`；每条保持一致，不能仅在 open 时指定。按下面能力选择命令，输入真实 ref，不把 CSS/XPath 当 ref。
 
-按业务含义选目录中的 `--frame fN`，或用真实 `--root ref` 展开子树；两者可组合，但 root 必须属于该 frame。展开、`--snapshot ID` 和非零 offset 复用最近快照，保留原 ref；分页须保持同一版本、范围、筛选和样式，读取 next_offset，若 shown=0 则增大 `--max-chars` 或用 `--full`。`--role/--filter` 先搜索所选完整子树（包含 iframe），再限制输出；不能因概览没显示目标就判断不存在。
+| 命令 | 参数与用途 |
+| --- | --- |
+| `web browser list` | `--all` 同时显示有程序路径但未检测到插件的浏览器；返回 ID、安装、注册及 Web 支持信息 |
+| `web open [url]` / `web active` | open 缺省 about:blank，必要时启动浏览器并新建页；active 绑定当前活动页，不新建页。`--no-python` 省略等价代码 |
+| `web snapshot` | 观察绑定页面及 iframe，样式、标签开关、范围、筛选与分页见下表 |
+| `web screenshot` | `--output <新文件>`、`--image-format png/jpeg`（默认 png）、JPEG `--quality 0–100`；截可视区域并激活目标页 |
+| `web xpath <ref>…` | 1–20 个当前 ref；单元素最多 5 个候选，多 ref 生成相似组 XPath，核对唯一性/实际成员 |
+| `web selector <ref>…` | 必填 `--name <名称>`、`--output <新JSON路径>`；`--locator-mode regular/xpath` 默认 regular，同旁导出 PNG；仅采集，不入库 |
+| `web click <ref>` | `--button left/right/middle` 默认 left；`--no-python` 可选 |
+| `web dblclick <ref>` / `web hover <ref>` | 双击或悬停；`--no-python` 可选 |
+| `web fill <ref> <text>` | 清空再填写，适用于可编辑输入控件；`--no-python` 可选 |
+| `web type <text>` | 向当前焦点输入，不等于替换指定 ref 的内容；`--no-python` 可选 |
+| `web press <key>` | 如 Enter、Tab、Control+A；`--ref <ref>` 可先定位目标，否则作用于当前焦点；`--no-python` 可选 |
+| `web check <ref>` / `web uncheck <ref>` | 勾选/取消复选框；`--no-python` 可选 |
+| `web select <ref> <value>…` | 按实际 option value 选择，非显示 label；`--no-python` 可选 |
+| `web goto <url>` / `web reload` / `web go-back` / `web go-forward` | 绑定页内导航、刷新、后退、前进；`--no-python` 可选，动作后重新 snapshot |
+| `web close` | 关闭当前受控页，不能据此关闭其他用户页面 |
+| `web eval <code>` | 只读异步函数体，使用 activePage；DOM 读取放 activePage.evaluate，示例见下文 |
+
+点击、双击、悬停、填写、勾选和 select 还接受 `--name <临时选择器名>`；press 的 --name 必须搭配 --ref。这只是动作中的临时名称，持久元素用 selector create/update。
+
+| snapshot 参数 | 用途与默认值 |
+| --- | --- |
+| `--snapshot-view acctree/tree/compact/table/jsonl/raw` | 默认 acctree；依次为 AccTree、连接线树、紧凑层级、表格、JSON Lines、后端原文本 |
+| `--show-tag true/false` | 默认 true，结构化样式显示 `textbox <textarea>`、`generic <div>`；false 隐藏标签。table 增加 tag 列，jsonl 增加 tag 字段；raw 保持原文，完整 --json 始终保留采集到的 tag |
+| `--frame <fN>` / `--root <ref>` | 展开最近快照的 iframe/子树，不重新采集；组合时 root 必须在该 frame 内 |
+| `--snapshot <ID>` | 固定并复用快照版本，导航、替换、过期时报错，不自动换版本 |
+| `--filter <文本>` / `--role <角色>` | 搜索所选完整子树后限制显示，保留祖先；filter 匹配 ref/名称/角色/DOM 标签，role 仍按 textbox/button 等语义角色匹配 |
+| `--limit <行数>` / `--offset <偏移>` | limit 正整数，offset 默认 0；非零 offset 续读缓存，按 next_offset 分页 |
+| `--max-chars <字符数>` | 默认 10000，可设 1024–1000000；含头尾提示，不割裂 JSONL 记录 |
+| `--full` | 展开所选范围并取消默认长文本/字符截断，仍可主动传 max-chars/limit |
+| `--output <新文件>` | 保存完整后端原始文本，独立于展示预算/标签开关，不覆盖已有文件 |
+| `--json` / `--format json/pretty` | 完整结构和元素元数据；--show-tag 只控制展示，不删改底层 DOM 或 ref |
+
+仅 `web snapshot` 返回页面树。默认 AccTree 概览并显示 DOM 标签名，先列 iframe 目录，子文档与深层区域折叠。标签是已采集节点的真实 localName，不会把快照切换为完整 DOM 源码，也不会补出被语义采集省略的包装节点。语义角色、DOM 标签与显示名称含义不同，名称可来自 aria-label、label、title 或 placeholder；疑似目标先结合上下文和 `web xpath <ref>` 核对，不能只按名称/标签推定支持与否。JSON Lines 仅含可解析记录；raw 保留原始文本。
+
+按业务含义选目录中的 `--frame fN`，或用真实 `--root ref` 展开子树；两者可组合，但 root 必须属于该 frame。展开、`--snapshot ID` 和非零 offset 复用最近快照，保留原 ref；分页须保持同一版本、范围、筛选、样式和 show-tag，读取 next_offset，若 shown=0 则增大 `--max-chars` 或用 `--full`。`--role/--filter` 先搜索所选完整子树（包含 iframe），再限制输出；不能因概览没显示目标就判断不存在。
 
 导航/刷新、所选 iframe 文档变化、版本替换或动作后缓存失效时重新调用不带范围/版本的 snapshot，禁止静默换快照续读；动态 DOM 变化也需重新观察。显式 `--full` 完整展开所选范围并取消默认文本/字符截断，仍可用 `--max-chars` 指定上限。`--json` 保留整份原始结构，`--output` 保存完整原始文本，均不受展示预算影响。概览减少返回内容，当前底层仍完整采集可读取的 iframe。
 
@@ -118,6 +222,7 @@ xbot-cli web open https://example.com --browser edge --json
 xbot-cli web active --browser edge --json
 xbot-cli web snapshot --browser edge --format text
 xbot-cli web snapshot --browser edge --snapshot <snapshot-id> --snapshot-view tree
+xbot-cli web snapshot --browser edge --snapshot <snapshot-id> --show-tag false
 xbot-cli web snapshot --browser edge --frame <frame-id> --snapshot <snapshot-id>
 xbot-cli web snapshot --browser edge --root <ref> --snapshot <snapshot-id> --snapshot-view table
 xbot-cli web snapshot --browser edge --snapshot <snapshot-id> --snapshot-view jsonl --limit 50
@@ -155,6 +260,16 @@ XPath 来自当前 DOM 并验证身份、作用域和唯一性。`web xpath` 单
 <a id="selector-library"></a>
 ### 元素库增删改查
 
+本组默认当前打开的应用，`--expect-app` 可锁定工程；共享 `--timeout 180`、`--python <解释器路径>`（默认 XBOT_UIA_PYTHON 或 python）。
+
+| 命令 | 参数与用途 |
+| --- | --- |
+| `selector create <ref>…` | 实时采集最多 20 个同文档样本，必填 `--name`；可选 `--group <名称或ID>`、`--browser <ID>`、`--locator-mode regular/xpath`，默认 regular |
+| `selector update <元素ID或完整名> [ref]…` | 有 ref 时更新定位/截图，模式默认沿用；显式 `--name` 改名、`--group` 换组，省略保留；无 ref 可只改名称/分组 |
+| `selector create/update … --file <采集JSON>` | 用已有 web selector 文件代替 ref；不能同时指定 ref、browser 或 locator-mode，create 可沿用文件名称 |
+| `selector delete <元素ID或完整名>` | `--group <名称或ID>` 可限定范围；使用标准 delete 命令 |
+| `selector search [关键词]` | 名称包含搜索；`--id <元素ID>` 精确查询且与关键词互斥；`--group` 限组，`--details` 附 XML/截图路径，`--limit 50`（1–2000）、`--offset 0` 分页 |
+
 1. 确认当前打开的应用；可用 --expect-app 断言身份。先 `selector search <关键词>` 获取元素 ID、名称、分组及定位模式；--group 接受已有 Web 分组的完整名称或 ID，--details 返回定位 XML 和截图路径。查询不保存，有未保存修改时会提示结果来自最近保存版本。
 2. 用当前 web snapshot 的真实 ref 新增或更新，多个同文档 ref 作为样本生成完整相似组；实际匹配数 count 可大于样本数 sample_count，须覆盖全部样本并核对完整组成员，单元素须唯一匹配。CLI 按客户端当前登录 userId 与当前编辑 app_id 确认工程目录，结果含 user_id/project_dir；其他账号的同 UUID 副本不影响选择，也不得移走或删除它们来消歧。账号未知、当前账号缺少工程或操作中账号切换时停止，不能按目录顺序或修改时间猜。CLI 自动采集定位及红框截图并入库，不需要填写 app-id、app-dir 或输出文件。新增省略 --group 时按采集页面标题复用同名 Web 分组，多个同名分组按元素库顺序使用第一个，无匹配时才创建；标题为空时须显式指定。更新省略时保留原组。核对定位对应的文字/语义条件和实际匹配对象，避免宽泛定位误选其他页面上的元素。
 3. update/delete 按准确 ID 或完整名称定位，同名须用 ID。update 只在显式 --name/--group 时改名/换组，否则保留名称、分组及未知字段，ID 始终保留；delete 的 --group 限定删除范围。只按已授权的目标执行，不批量删除。
@@ -177,6 +292,23 @@ xbot-cli selector delete "测试元素" --group "业务按钮"
 <a id="windows"></a>
 ## Windows 命令
 
+先 list 确认 HWND/PID，再 snapshot 获取 ref。所有基于 ref 的命令都要求 `--snapshot <快照ID>`，共享 `--timeout 10`（1–60）。Win32 不是网页 DOM，不支持 Web 的 show-tag/frame/root 参数。
+
+| 命令 | 参数与用途 |
+| --- | --- |
+| `win32 list` | `--title <关键词>` 字面包含且不区分大小写；`--exact` 配 title 精确匹配，`--pid` 限进程，`--all` 包含隐藏/无标题窗口 |
+| `win32 activate` | 必填 `--hwnd <句柄>`、`--pid <进程ID>`；`--provider auto/shadowbot/wework` 默认 auto，`--timeout 30`（1–60），用于目标元素树需要激活时 |
+| `win32 snapshot` | 必填 --hwnd/--pid；`--max-nodes 1000`（1–5000）、`--max-depth 12`（0–64）、`--timeout 10`（1–60）、`--snapshot-view acctree/tree/compact/table/jsonl` |
+| `win32 screenshot` | 必填 --hwnd/--pid；`--output <新文件>`，`--image-format png/jpeg` 默认 png，JPEG `--quality 0–100`，`--timeout 10`（1–60） |
+| `win32 inspect <ref>` | 实时读取属性和支持的动作，不交互 |
+| `win32 click <ref>` | `--method physical/invoke` 默认 physical，invoke 要求 InvokePattern |
+| `win32 dblclick <ref>` / `win32 hover <ref>` / `win32 focus <ref>` | 双击、移鼠标、设焦点，按实时控件身份执行 |
+| `win32 fill <ref> [text]` / `win32 type <ref> [text]` | fill 用 ValuePattern 替换，type 输入字面文本；也可用 `--file <UTF-8路径或->`，与 text 互斥 |
+| `win32 press <ref> <keys>` | 发送单键/组合键，如 Enter、Ctrl+A |
+| `win32 check <ref>` / `win32 uncheck <ref>` / `win32 select <ref>` | TogglePattern 勾选/取消或 SelectionItemPattern 选择，不接受 Web option values |
+| `win32 expand <ref>` / `win32 collapse <ref>` | 展开/折叠，要求相应控件 Pattern |
+| `win32 scroll <ref> <方向>` | up/down/left/right，`--large` 使用大步长，默认小步长 |
+
 `win32 screenshot --hwnd <HWND> --pid <PID> --output window.png` 截取指定窗口（含边框），不依赖 UIA、Python 或影刀，不自动激活/还原窗口。默认 PNG，--image-format jpeg --quality 85 可选 JPEG；输出文件不覆盖，指定 --output 时不重复返回 base64，省略时用 --json 获取。隐藏、最小化、身份不符或超时会报错；部分硬件加速/受保护窗口可能空白，须查看图像核对。不返回元素树。
 
 snapshot 同样支持 `--snapshot-view acctree/tree/compact/table/jsonl` 五种展示，默认 AccTree 无障碍树；jsonl 将采集完整性和警告保留在元信息记录中，密码继续脱敏，完整结构用 `--json`。
@@ -198,6 +330,14 @@ ref 绑定进程实例、窗口、祖先链和 RuntimeId；缺身份拒绝动作
 <a id="mcp"></a>
 ## MCP 兼容与能力发现
 
+两个通道均支持下表命令；将 `<通道>` 替换为 studio 或 browser，字段以实时工具 schema 为准。
+
+| 命令 | 参数与用途 |
+| --- | --- |
+| `tool <通道> list` | 默认只列名称，`--full` 附完整描述，`--timeout 30` |
+| `tool <通道> schema <工具名>` | 查询实时 inputSchema，`--timeout 30`；与离线 CLI schema 不同 |
+| `tool <通道> call <工具名> [参数JSON]` | 参数是 JSON 对象，支持 `'@文件'` / `-`，省略用空对象；`--timeout 130`，副作用和结果按该工具契约判断 |
+
 `info` 汇总读取 cli.version、运行 client.version/processes、当前账号（account）、shell_cli.backend、studio_mcp provider/endpoint、运行状态（runtime）与通道健康报告（health）；后端目录可能被覆盖，不代表运行客户端版本。account 来自官方 auth current，含 ok/logged_in、user_id（字符串）、user_name、display_name、account_type、is_enterprise；未登录时身份字段为 null，读取失败为 ok=false/error。任一通道失败降级为字段错误，整体仍返回 ok，检查 partial/detection_complete。多实例或不可读路径保留未知。
 
 legacy 常用 `/api/v1/mcp`，copilot 常用 `/api/v1/copilot-mcp/mcp`；按实际接口发现分流。copilot 提供 xbot-bash/execute_cell，旧版块 JSON/按 block_id 运行快照等没有完全对应接口，缺能力返回 `MCP_CAPABILITY_UNAVAILABLE`。
@@ -215,7 +355,15 @@ execute_cell 需要客户端绑定的工作区/探索会话，列出不等于可
 `XBOT_MCP_MODE=auto` 只在标准旧路径 404 时尝试同服务新路径，认证/503/断连不切换；legacy/copilot 显式选协议。`XBOT_MCP_ENDPOINT` 自定义路径不自动改写；会话仅单 CLI 进程有效，过期后当前写入/运行不重试。`XBOT_SHELL_CLI` 只选后端文件，不改变运行客户端身份。配置不能绕过目标断言和任务范围。
 
 <a id="environment"></a>
-## 依赖、安装与企业 API
+## 依赖与安装
+
+| 命令 | 参数与用途 |
+| --- | --- |
+| `python package list` | 读取当前工程可用包；共享 `--verbosity 1`（0–4）、`--timeout 390` |
+| `python package install <包>…` | 1–50 个包名或 NAME==VERSION；`--index-url <HTTP(S)索引>` 可选，共享 verbosity/timeout，自动更新工程依赖 |
+| `python package uninstall <包名>…` | 1–50 个包名，不传版本，共享 verbosity/timeout；回读确认依赖变化 |
+| `install --skills` | 安装当前 exe 内置三份 Skill 到当前目录 .agents/skills；`--global` 改为用户目录，支持 --dry-run |
+| `update --check` / `update` | npm 启动器检查最新版本或升级；原生 exe 不支持自升级，升级后按需重新 install --skills |
 
 应用依赖用 `python package list/install/uninstall`，先查具体 schema，用 expect-app 和实际应用引擎核对；固定版本用 `NAME==VERSION`。包安装到应用环境，不用系统 pip 代替。安装/卸载超时先回读，不自动重试；源和约束按当前能力填写。
 
@@ -232,4 +380,47 @@ xbot-cli python package uninstall openpyxl --expect-app <app-id> --json
 
 新安装器把旧版 xbot-app-dev、xbot-development-standards、xbot-cli-doc 整目录移到对应 `.agents/skill-backups/`，保留定制与附加文件。`--dry-run` 不迁移或写入。通过 npm 启动器运行 `update --check` 仅检查更新，`update` 升级 CLI；直接运行原生 exe 不支持自升级。升级后重新执行所需作用域的 install --skills，已安装 Skill 不实时跟随 GitHub。
 
-企业 `oapi` 是用户明确选择的独立通道，不因客户端离线自动切换。先查 `oapi auth` 和目标叶命令 schema；密钥经受支持 stdin 输入，本地按 DPAPI 存储，不写报告。机器人、scheduleUuid/taskUuid/jobUuid 与本机任务标识分开；raw endpoint 先确认 schema/语义，不能把调度创建当作业务已运行。
+<a id="oapi"></a>
+## 企业 Open API
+
+`oapi` 是用户明确选择的独立通道，不因客户端离线自动切换。先查 `oapi auth` 和目标叶命令 schema；密钥经受支持 stdin 输入，本地按 DPAPI 存储，不写报告。机器人、scheduleUuid/taskUuid/jobUuid 与本机任务标识分开，不能把调度创建当作业务已运行。下表覆盖公开命令，HTTP 查询默认 `--timeout 30`；未列出的后端字段通过 `oapi api schema` 发现。
+
+| 命令 | 参数与用途 |
+| --- | --- |
+| `oapi auth login` | 必填 `--ak <AccessKeyID>`，推荐 `--sk-stdin` 从 stdin 读密钥；`--base-url <HTTPS origin>` 可指定专有云，默认 api.yingdao.com；--sk 是兼容入口，不把密钥写进报告 |
+| `oapi auth status/check/logout` | status 离线查看配置且隐藏密钥；check 联网验证；logout 清理本地凭据/token，不影响环境变量 |
+| `oapi app list` | `--search`、`--owner`、`--page 1`、`--size 20`（1–100） |
+| `oapi app detail <app-id>` / `oapi app versions <app-id>` / `oapi app flows <app-id>` | 查发布版参数/版本/子流程；detail 的 `--dev` 改查开发版；versions 支持 page/size |
+| `oapi app transfer <app-id>` | 必填 `--receive <接收账号>`，写操作需 --yes |
+| `oapi app records` | 必填 `--from`/`--to`，跨度最多 7 天；可选 `--app`、`--user`、`--mode <逗号分隔值>`、`--page 1`、`--size 10` |
+| `oapi robot list` / `oapi robot groups` | list 可用 `--search`/`--status`/`--group`；groups 可用 search；均 `--page 1`、`--size 20`（1–100） |
+| `oapi robot detail` | `--robot <账号>` 或 `--uuid <机器人UUID>` 二选一，确认在线及运行状态 |
+| `oapi job start` | 必填 `--app <UUID>`，`--robot <账号>` 或 `--group <UUID>` 二选一；group 配 `--scope any/all` 默认 any。可选 `--params <JSON数组或@文件或->`、`--run-timeout 60–950400`、`--idempotent <最多36字符>`、`--callback <URL>`、`--summary <最多128字符>`；需 --yes，返回 jobUuid |
+| `oapi job stop/status <jobUuid>` | stop 需 --yes；status 查询状态、错误及截图地址 |
+| `oapi job list` / `oapi schedule runs <scheduleUuid>` | 游标查询；job list 可用 `--app`/`--schedule`/`--robot`；共享 `--size 20`（1–100）、`--cursor <游标>`、`--direction next/pre` 默认 next、`--status <逗号分隔值>`、`--from`/`--to` |
+| `oapi job logs <jobUuid>` | `--page 1`、`--size 20`、`--search`、`--from`/`--to`、`--order asc/desc` 默认 desc；`--async` 通知并轮询，timeout 为整个查询上限，保留 requestId |
+| `oapi schedule list` / `oapi schedule detail <scheduleUuid>` | 查询控制台预配置调度；list 支持 search/page/size，size 最大 500 |
+| `oapi task start <scheduleUuid>` | `--idempotent`、`--params <JSON数组或@文件或->` 覆盖参数，需 --yes，返回 taskUuid |
+| `oapi task stop/status <taskUuid>` / `oapi task jobs <taskUuid>` | stop 需 --yes，status 读关联 jobUuid，jobs 必填 `--robot <账号>` |
+| `oapi task latest` | `--page 1`、`--size 20`，每条常规任务最近一次记录 |
+| `oapi user list` | `--search`、`--phone`、`--page 1`、`--size 20`（1–100） |
+| `oapi user create` | 必填 --name/--account/--phone/--password/--account-type basic或senior/--role e_admin或e_user，可选 --email；需 --yes，不保留密码输出 |
+| `oapi user modify` | 必填 --account；仅更新显式 --name/--phone/--email/--role，需 --yes |
+| `oapi user delete` / `oapi user reset-password` | delete 必填 --account/--receive，reset-password 必填 --account/--old/--new，均需 --yes |
+| `oapi queue list` / `oapi queue items <queueUuid>` | list 可 search，items 可 status；均 `--page 1`、`--size 20`（10–100） |
+| `oapi queue enqueue <queueUuid>` | 必填 --name/--priority 0或100或200/--biz-info；可选 --description/--effective-time/--expire-time，时间为秒级时间戳，需 --yes |
+| `oapi queue dequeue/count <queueUuid>` / `oapi queue statuses` | dequeue 出列并需 --yes；count 查数量；statuses 查状态流转 |
+| `oapi queue modify/reenqueue <itemUuid>` | modify 必填 --status processed或exception，可选 --description；reenqueue 重新排队，均需 --yes |
+| `oapi queue batch-status <queueUuid>` | 必填 --from/--to 状态，批量变更需 --yes |
+| `oapi api list` / `oapi api schema <endpoint>` | list 可 `--search`，schema 接口名/文档ID/路径；均离线发现接口及输入输出 |
+| `oapi api call <endpoint>` | --body/--query/--path 按 schema 传 JSON，支持 @文件/-；`--file <路径>` 仅 file.upload 的 multipart；写接口需 --yes，支持 --dry-run |
+| `oapi docs [id]` | 省略 ID 列出内置接口文档，指定 ID 离线读取 |
+
+```powershell
+xbot-cli oapi auth status --json
+xbot-cli oapi api list --search 日志 --json
+xbot-cli oapi api schema <接口名> --json
+xbot-cli oapi app detail <app-id> --json
+# 真正启动前，按接口 schema 准备 params.json；仅已获授权时执行。
+xbot-cli oapi job start --app <app-id> --robot <机器人账号> --params '@params.json' --dry-run --json
+```

@@ -161,10 +161,11 @@ fn filtered(node: &Value, role: Option<&str>, filter: &str) -> Option<Value> {
         .collect();
     let matches = role.is_none_or(|role| node["role"] == role)
         && format!(
-            "{} {} {}",
+            "{} {} {} {}",
             node["ref"].as_str().unwrap_or(""),
             node["role"].as_str().unwrap_or(""),
-            node["name"].as_str().unwrap_or("")
+            node["name"].as_str().unwrap_or(""),
+            node["tag"].as_str().unwrap_or("")
         )
         .to_lowercase()
         .contains(filter);
@@ -230,11 +231,17 @@ fn node_records(
     parent: Option<&str>,
     parent_node: Option<usize>,
     depth: usize,
+    show_tag: bool,
     out: &mut Vec<Value>,
 ) {
     let index = out.len();
     let mut row = json!({"type":"node","node":index,"parent_node":parent_node,"depth":depth,
         "ref":node["ref"],"parent":parent,"role":node["role"],"name":node["name"]});
+    if show_tag {
+        if let Some(tag) = node.get("tag").filter(|tag| tag.is_string()) {
+            row["tag"] = tag.clone();
+        }
+    }
     for key in [
         "states",
         "props",
@@ -252,7 +259,7 @@ fn node_records(
     out.push(row);
     let parent = node["ref"].as_str().or(parent);
     for child in node["children"].as_array().into_iter().flatten() {
-        node_records(child, parent, Some(index), depth + 1, out);
+        node_records(child, parent, Some(index), depth + 1, show_tag, out);
     }
 }
 
@@ -311,6 +318,7 @@ fn frame_records(snapshot: &Value, selected: Option<&Value>, display: &Value) ->
 pub fn render(snapshot: &Value, display: &Value) -> Option<String> {
     let view = display["view"].as_str().unwrap_or("acctree");
     let jsonl = view == "jsonl";
+    let show_tag = display["show_tag"] != false;
     let full = display["full"] == true;
     let max_chars = display["max_chars"]
         .as_u64()
@@ -326,14 +334,14 @@ pub fn render(snapshot: &Value, display: &Value) -> Option<String> {
         .map(|tree| prepare_tree(&tree, frames, full, searching, 0));
     let mut records = Vec::new();
     if let Some(tree) = &tree {
-        node_records(tree, None, None, 0, &mut records);
+        node_records(tree, None, None, 0, show_tag, &mut records);
     }
     let directory = frame_records(snapshot, selected, display);
     let mut lines = Vec::new();
     let mut rows = Vec::new();
     let meta = json!({"type":"snapshot","snapshot_id":snapshot["snapshot_id"],"cached":snapshot["snapshot_cached"] == true,
         "title":clip(snapshot["title"].as_str().unwrap_or(""),160),"url":clip(snapshot["url"].as_str().unwrap_or(""),240),
-        "frame":display["frame"],"root":display["root"],"view":view,"full":full,
+        "frame":display["frame"],"root":display["root"],"view":view,"show_tag":show_tag,"full":full,
         "browser":snapshot["browser_context"]["browser_id"],"tab_id":snapshot["browser_context"]["tab_id"],
         "kind":snapshot["acc_tree_meta"]["kind"],"diff_index":snapshot["acc_tree_meta"]["diff_index"],
         "snapshot_file":snapshot["snapshot_file"].as_str().map(|path|clip(path,160))});
@@ -378,12 +386,20 @@ pub fn render(snapshot: &Value, display: &Value) -> Option<String> {
             lines.push("筛选树（[context] 为保留层级的祖先；搜索所选范围内的完整树）".into());
         }
         if view == "table" {
-            lines.push("ref  parent  role  name  state".into());
+            lines.push(
+                if show_tag {
+                    "ref  parent  role  tag  name  state"
+                } else {
+                    "ref  parent  role  name  state"
+                }
+                .into(),
+            );
             rows.extend(directory.iter().map(|frame| {
                 format!(
-                    "{}\t{}\tiframe\t{}\towner={} url={} [未展开]",
+                    "{}\t{}\tiframe\t{}{}\towner={} url={} [未展开]",
                     frame["frame"].as_str().unwrap_or("?"),
                     frame["parent"].as_str().unwrap_or("top"),
+                    if show_tag { "-\t" } else { "" },
                     quoted(&frame["name"]),
                     frame["owner_ref"].as_str().unwrap_or("?"),
                     quoted(&frame["url"])
@@ -391,10 +407,15 @@ pub fn render(snapshot: &Value, display: &Value) -> Option<String> {
             }));
             rows.extend(records.iter().map(|row| {
                 format!(
-                    "{}\t{}\t{}\t{}\t{}",
+                    "{}\t{}\t{}\t{}{}\t{}",
                     row["ref"].as_str().unwrap_or("-"),
                     row["parent"].as_str().unwrap_or("-"),
                     row["role"].as_str().unwrap_or("generic"),
+                    if show_tag {
+                        format!("{}\t", row["tag"].as_str().unwrap_or("-"))
+                    } else {
+                        String::new()
+                    },
                     quoted(&row["name"]),
                     details(row)
                 )
@@ -412,7 +433,7 @@ pub fn render(snapshot: &Value, display: &Value) -> Option<String> {
                 lines.push("### AccTree".into());
             }
             rows.extend(
-                render_tree(&json!({"tree":tree}), &json!({"view":view}))
+                render_tree(&json!({"tree":tree}), display)
                     .unwrap_or_default()
                     .lines()
                     .map(str::to_owned),
@@ -534,7 +555,7 @@ pub fn render(snapshot: &Value, display: &Value) -> Option<String> {
             lines = if jsonl {
                 vec![json!({"type":"snapshot","snapshot_id":snapshot["snapshot_id"],
                 "cached":snapshot["snapshot_cached"] == true,"frame":display["frame"],"root":display["root"],
-                "view":view,"full":full,"metadata_omitted":true}).to_string()]
+                "view":view,"show_tag":show_tag,"full":full,"metadata_omitted":true}).to_string()]
             } else {
                 vec![format!(
                     "页面快照 {}（标题/URL 等头信息已省略）",
@@ -574,11 +595,15 @@ fn render_tree(snapshot: &Value, display: &Value) -> Option<String> {
         branch: &str,
         continuation: &str,
         view: &str,
+        show_tag: bool,
         out: &mut Vec<String>,
     ) {
         let compact = view == "compact";
         let acctree = view == "acctree";
         let mut label = node["role"].as_str().unwrap_or("generic").to_owned();
+        if let Some(tag) = node["tag"].as_str().filter(|_| show_tag) {
+            label.push_str(&format!(" <{tag}>"));
+        }
         if compact {
             if let Some(id) = node["ref"].as_str() {
                 label = format!("{id} {label}");
@@ -693,6 +718,7 @@ fn render_tree(snapshot: &Value, display: &Value) -> Option<String> {
                     "│  "
                 },
                 view,
+                show_tag,
                 out,
             );
         }
@@ -706,6 +732,7 @@ fn render_tree(snapshot: &Value, display: &Value) -> Option<String> {
             if view == "acctree" { "- " } else { "" },
             if view == "tree" { "" } else { "  " },
             view,
+            display["show_tag"] != false,
             &mut output,
         );
     }
@@ -783,7 +810,7 @@ mod tests {
         let data = snapshot();
         let before = data.clone();
         let table = render(&data, &json!({"view":"table"})).unwrap();
-        assert!(table.contains("e3\te1\tlink\t\"Help\""));
+        assert!(table.contains("e3\te1\tlink\t-\t\"Help\""));
         assert!(table.contains("checked=\"mixed\""));
         let jsonl = render(&data, &json!({"view":"jsonl"})).unwrap();
         let rows: Vec<Value> = jsonl
@@ -797,6 +824,69 @@ mod tests {
         assert_eq!(checkbox["states"]["checked"], "mixed");
         assert_eq!(checkbox["states"]["expanded"], false);
         assert_eq!(data, before);
+    }
+
+    #[test]
+    fn dom_tags_are_shown_by_default_in_all_structured_styles_and_can_be_hidden() {
+        let data = json!({"result":"- textbox 热搜词 [ref=e38]",
+            "tree":{"role":"fragment","tag":"body","children":[
+                {"role":"generic","tag":"div","children":[
+                    {"role":"textbox","tag":"textarea","ref":"e38","name":"热搜词"},
+                    {"role":"generic","tag":"span","ref":"e39","name":"说明"},
+                    {"role":"text","name":"正文"}]}]}});
+        let before = data.clone();
+        for view in ["acctree", "tree", "compact", "table", "jsonl"] {
+            let shown = render(&data, &json!({"view":view})).unwrap();
+            let hidden = render(&data, &json!({"view":view,"show_tag":false})).unwrap();
+            if view == "jsonl" {
+                let rows: Vec<Value> = shown
+                    .lines()
+                    .map(|line| serde_json::from_str(line).unwrap())
+                    .collect();
+                let textbox = rows.iter().find(|row| row["ref"] == "e38").unwrap();
+                assert_eq!(textbox["tag"], "textarea");
+                assert_eq!(textbox["role"], "textbox");
+                assert!(rows
+                    .iter()
+                    .any(|row| row["tag"] == "div" && row["ref"].is_null()));
+                for line in hidden.lines() {
+                    let row: Value = serde_json::from_str(line).unwrap();
+                    assert!(row.get("tag").is_none());
+                }
+            } else if view == "table" {
+                assert!(shown.contains("ref  parent  role  tag  name  state"));
+                assert!(shown.contains("e38\t-\ttextbox\ttextarea\t\"热搜词\""));
+                assert!(hidden.contains("e38\t-\ttextbox\t\"热搜词\""));
+                assert!(!hidden.contains("textarea"));
+            } else {
+                assert!(shown.contains("textbox <textarea> \"热搜词\""), "{shown}");
+                assert!(shown.contains("generic <div>"));
+                assert!(shown.contains("generic <span>"));
+                assert!(hidden.contains("textbox \"热搜词\""));
+                assert!(!hidden.contains("<textarea>"));
+            }
+            assert!(shown.contains("e38") && hidden.contains("e38"));
+            assert!(!shown.contains("text <"));
+        }
+        let raw = render(&data, &json!({"view":"raw"})).unwrap();
+        assert_eq!(
+            raw,
+            render(&data, &json!({"view":"raw","show_tag":false})).unwrap()
+        );
+        assert!(!raw.contains("<textarea>"));
+        let filtered = render(&data, &json!({"filter":"textarea","show_tag":false})).unwrap();
+        assert!(filtered.contains("textbox \"热搜词\" [ref=e38]"));
+        assert!(!filtered.contains("说明"));
+        assert_eq!(data, before);
+    }
+
+    #[test]
+    fn dom_tags_survive_iframe_root_selection_without_changing_refs() {
+        let mut data = framed_snapshot();
+        data["tree"]["children"][1]["children"][0]["children"][0]["children"][0]["tag"] =
+            json!("tr");
+        let text = render(&data, &json!({"frame":"f1","root":"f1e2"})).unwrap();
+        assert!(text.contains("row <tr> \"A001 待审核\" [ref=f1e2]"));
     }
 
     #[test]

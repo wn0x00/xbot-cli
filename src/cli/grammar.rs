@@ -663,6 +663,9 @@ pub(crate) struct SnapshotDisplay {
     /// 展示样式：acctree 无障碍树（默认）、tree 连接线树形、compact 紧凑层级、table 表格、jsonl 逐行 JSON、raw 原文本
     #[arg(long, value_parser = ["acctree", "tree", "compact", "table", "jsonl", "raw"], default_value = "acctree")]
     pub snapshot_view: String,
+    /// 显示真实 DOM 标签名，默认 true；false 隐藏标签；raw 原文本不受影响
+    #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+    pub show_tag: bool,
     /// 展开最近快照中的指定 iframe，例如 f2；不重新采集
     #[arg(long)]
     pub frame: Option<String>,
@@ -683,7 +686,7 @@ pub(crate) struct SnapshotDisplay {
     pub limit: Option<u32>,
     #[arg(long, default_value_t = 0)]
     pub offset: u32,
-    /// 按 ref、名称、角色筛选，保留匹配元素的祖先层级
+    /// 按 ref、名称、角色或 DOM 标签名筛选，保留匹配元素的祖先层级
     #[arg(long)]
     pub filter: Option<String>,
     /// 按 ARIA 角色筛选，例如 textbox、button、link
