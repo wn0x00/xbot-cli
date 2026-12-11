@@ -708,6 +708,7 @@ fn explicit_web_snapshot_captures_the_tree_and_defaults_to_acctree() {
     );
     assert_eq!(value["data"]["acc_tree_meta"]["kind"], "full");
     assert_eq!(value["data"]["snapshot_display"]["view"], "acctree");
+    assert_eq!(value["data"]["snapshot_display"]["show_tag"], true);
     assert!(value["data"]["result"]
         .as_str()
         .unwrap()
@@ -878,11 +879,89 @@ fn snapshot_defaults_to_bounded_acctree_in_pipes_and_accepts_all_styles() {
         vec!["--root", "#selector"],
         vec!["--max-chars", "1"],
         vec!["--snapshot-view", "invalid"],
+        vec!["--show-tag", "invalid"],
     ] {
         let mut args = vec!["web", "snapshot", "--json"];
         args.extend(options);
         envelope(&invoke(&args, None, None), 2);
     }
+}
+
+#[test]
+fn snapshot_dom_tag_switch_reuses_the_capture_and_keeps_raw_json_tags() {
+    let server = MockBridge::new(|method, params| {
+        if method != "debugger.sendCommand" || params["method"] != "Runtime.evaluate" {
+            return None;
+        }
+        let expression = params["commandParam"]["expression"].as_str().unwrap_or("");
+        let value = if expression.contains("ariaSnapshot(document.body") {
+            json!({"text":"- textbox Name [ref=e4]","document_id":"tag-document","url":"https://example.com/",
+                "tree":{"role":"fragment","tag":"body","children":[{"role":"textbox","tag":"textarea","name":"Name","ref":"e4"}]},
+                "elements":[{"role":"textbox","tag":"textarea","name":"Name","ref":"e4"}]})
+        } else if expression == "window.__xbotPreviewDocumentId||null" {
+            json!("tag-document")
+        } else {
+            return None;
+        };
+        Some(json!({"result":{"value":value}}))
+    });
+    let captured = envelope(
+        &invoke(&["web", "snapshot", "--json"], None, Some(&server.endpoint)),
+        0,
+    );
+    let id = captured["data"]["snapshot_id"].as_str().unwrap();
+    for (flag, expected) in [
+        ("true", "textbox <textarea> \"Name\""),
+        ("false", "textbox \"Name\""),
+    ] {
+        let result = invoke(
+            &["web", "snapshot", "--snapshot", id, "--show-tag", flag],
+            None,
+            Some(&server.endpoint),
+        );
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(text.contains(expected), "{text}");
+        assert!(text.contains("[ref=e4]"));
+        assert_eq!(text.contains("<textarea>"), flag == "true");
+    }
+    let hidden = envelope(
+        &invoke(
+            &[
+                "web",
+                "snapshot",
+                "--snapshot",
+                id,
+                "--show-tag=false",
+                "--json",
+            ],
+            None,
+            Some(&server.endpoint),
+        ),
+        0,
+    );
+    assert_eq!(hidden["data"]["snapshot_display"]["show_tag"], false);
+    assert_eq!(hidden["data"]["tree"]["children"][0]["tag"], "textarea");
+    assert_eq!(hidden["data"]["elements"][0]["tag"], "textarea");
+    assert_eq!(
+        server
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| {
+                request["params"]["commandParam"]["expression"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("ariaSnapshot(document.body")
+            })
+            .count(),
+        1
+    );
 }
 
 #[test]

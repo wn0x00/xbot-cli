@@ -19,13 +19,17 @@ xbot-cli schema flow source read
 | --- | --- |
 | 离线帮助、版本及安装更新 | help/schema/version；install --skills 安装内置 Skill；npm 启动器的 update --check 查版本，update 升级 CLI，之后按需重新安装 Skill |
 | 客户端与工程 | info 汇总当前账号/客户端/运行状态/通道健康；app 管理应用，activity 管理我开发的指令；两者支持打开、只读查看、当前详情、保存、退出、发布、版本、详情和回收，创建仅 app 支持 |
-| 源码、参数、运行、日志与依赖 | flow、task、python package |
-| 浏览器/原生控件与底层工具 | web、win32、tool studio/browser；按各自前提发现能力，不一律要求打开设计器 |
-| 当前应用 Web 元素库 | selector create/update/delete/search；支持分组名称或 ID，自动识别当前工程、采集截图并保存刷新；命令见操作参考 |
+| 源码与流程参数 | [flow 源码/可视化块](references/operations.md#flows)、[params In/Out](references/operations.md#parameters)；列举、创建、读取、写入、精确替换、参数增删改 |
+| 运行与日志 | [flow 编辑版与 task 发布版](references/operations.md#runs)；启动、等待、检查终态、停止和增量日志 |
+| 浏览器操作 | [web 命令和 snapshot 参数](references/operations.md#web)；浏览器发现、页面绑定、快照、截图、交互、导航、XPath、只读求值与采集导出 |
+| 原生窗口操作 | [win32 命令及参数](references/operations.md#windows)；窗口搜索、激活、快照、截图、实时检查和 UIA 动作 |
+| 当前应用 Web 元素库 | [selector 增删改查及参数](references/operations.md#selector-library)；按分组操作，自动识别当前工程、采集截图并保存刷新 |
+| 底层工具 | [tool studio/browser](references/operations.md#mcp)；发现、实时 schema 和 JSON 调用，按各自前提使用 |
 | 指令模块初始化 | 指令集中 flow create <name> --kind code 自动写入业务/测试/main 及 text(In str)/result(Out str)，再按开发/维护 Skill 完善真实业务与面板 |
-| SDK 与企业 API | Copilot 查实际 API；oapi 仅用户明确选择时用 |
+| Python 依赖 | [python package](references/operations.md#environment)；列举、安装、卸载，指定包索引、详细度和等待时间 |
+| SDK 与企业 API | Copilot 查实际 SDK；[oapi 认证、资产、调度、账号、队列和接口调用](references/operations.md#oapi)仅用户明确选择时用 |
 
-命令批次、输入文件、MCP 差异、VisualFlow、运行任务及 Web/Windows 示例集中在 [操作参考](references/operations.md)，只读所需章节。缺命令时说明能力差异，不编造 flag；没有通用 `xbot-cli repair`。
+各能力的命令、参数含义、默认值和示例集中在[操作参考](references/operations.md)，只读当前任务所需章节；[通用参数与发现](references/operations.md#discovery)适用于所有分组。现场版本有差异时，以该可执行文件的叶命令 help/schema 为准，不能因简表未列就认定不支持，也不编造 flag；没有通用 `xbot-cli repair`。
 
 <a id="exit"></a>
 ## exit 与关闭重开
@@ -50,7 +54,7 @@ xbot-cli app open <app-id> --json
 - `--expect-app` 仅断言工程，不切换应用或确认业务账号/页面/窗口；使用真实 flow_id，替换示例 ID/ref/路径。
 - `--dry-run` 是支持该选项的命令的离线输入预览；flow check 静态，flow verify 真实运行。超时/断连/动作后观察失败先续查原 run_id/task_id 与业务结果，部分完成只补已确认未完成项。
 - 仅 web snapshot / win32 snapshot 返回元素快照，其他操作不附带新树。snapshot 在终端和管道默认均用 AccTree 无障碍树；--snapshot-view acctree/tree/compact/table/jsonl 切换 AccTree、连接线树形、紧凑层级、表格、JSON Lines。程序需要完整结构时显式 --json。
-- Web 默认只给概览和 iframe 目录，输出最多 10000 字符；先按业务上下文确认框架，再用 --frame fN 或 --root ref 展开。同份快照用 --snapshot ID 固定版本，保留范围/筛选/样式并按 next_offset 续读；无进展可增大 --max-chars。折叠、截断或未采集不代表目标不存在；必要时显式 --full，不先向上下文灌入全部 iframe。
+- Web 默认显示真实 DOM 标签名，如 `textbox <textarea>`、`generic <div>`；`--show-tag false` 隐藏标签。角色、标签与名称是不同信息，名称可来自 label/placeholder；按当前 ref 核对 XPath 和业务含义。概览与 iframe 目录默认最多 10000 字符；用 --frame fN/--root ref 展开，同份快照以 --snapshot ID 固定版本并按 next_offset 续读，保留范围/筛选/样式/标签开关。无进展可增大 --max-chars，必要时 --full；折叠、截断或未采集不证明目标不存在。
 - web screenshot 截取标签页可视区域；win32 screenshot --hwnd/--pid 截取指定窗口，均支持 --output 新文件和 PNG/JPEG，不附带元素快照。Windows 截图不依赖 UIA，不自动激活或还原窗口。
 - 元素库直接用 selector create/update/delete/search，默认当前打开的应用，--group 支持已有分组名称或 ID；新增省略时复用网页标题同名的第一个 Web 分组，无匹配时才创建，更新省略时保留原组。新建默认 regular，更新沿用原定位模式，--locator-mode xpath 可显式切换。采集、红框截图、保存及 reload 由 CLI 完成，无需退出编辑器；具体步骤见[操作参考](references/operations.md#selector-library)。
 - Web ref 来自同一会话、同一浏览器对应页面的当前快照；Codex 跨 Shell 自动沿用会话，其他 Agent 若每次新开 Shell，须为整组命令固定 XBOT_WEB_SESSION 后重新采集。Win32 ref 配对当前 snapshot_id，动作后取新快照。ref、PID/HWND、坐标不是长期业务身份。

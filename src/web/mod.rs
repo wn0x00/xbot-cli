@@ -235,7 +235,7 @@ fn action(command: &'static str, arguments: Value, options: &WebOptions) -> Prep
 }
 
 fn display_options(display: &SnapshotDisplay) -> Value {
-    json!({"view":display.snapshot_view,"limit":display.limit,"offset":display.offset,
+    json!({"view":display.snapshot_view,"show_tag":display.show_tag,"limit":display.limit,"offset":display.offset,
         "filter":display.filter,"role":display.role,"frame":display.frame,"root":display.root,
         "snapshot":display.snapshot,"full":display.full,"max_chars":display.max_chars})
 }

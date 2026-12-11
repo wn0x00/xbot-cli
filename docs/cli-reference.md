@@ -261,9 +261,9 @@ create/update 可用 `--file query.json` 代替 ref 读取已有采集文件。u
 - 仅 `web snapshot` 返回快照；open/active、导航及控件操作均不自动采集。`--no-python` 可省略等价代码；旧 `--no-snapshot` 仍可接收，但已无须填写。
 - `web open` 优先复用在线浏览器；未连接且未指定 `--browser` 时，优先启动支持 Web 的系统默认浏览器，再选 Chrome/Edge 或已注册浏览器。指定浏览器则仅启动该目标；显式 `XBOT_WEB_PIPE` 和 `cef` 保留原连接方式。
 - 浏览器只有后台进程或没有普通窗口时，open 可创建窗口；沿用 0.12.10 的页面信息观察流程后返回。CEF 保留原有 `chrome.create` 及无窗口恢复协议；需要观察元素时调用 snapshot，观察失败不重复 open。
-- `snapshot` 在终端和管道默认均输出 AccTree 无障碍树，使用 `- 角色 "名称" [ref=编号]` 和缩进表达层级。`--snapshot-view acctree/tree/compact/table/jsonl` 切换 AccTree、带 `├─/└─/│` 连接线的树形、紧凑层级、表格、JSON Lines；`raw` 查看后端原始文本。`--json` / `--format json/pretty` 显式返回完整 JSON 信封。
+- `snapshot` 在终端和管道默认均输出 AccTree，使用 `- 角色 <DOM标签> "名称" [ref=编号]` 和缩进表达层级，例如 `- textbox <textarea> "检索词" [ref=e4]`。`--show-tag false` 隐藏 DOM 标签（默认 true），保留角色、名称、ref 和层级；table 增加 tag 列，jsonl 增加 tag 字段。`--snapshot-view acctree/tree/compact/table/jsonl` 切换 AccTree、带 `├─/└─/│` 连接线的树形、紧凑层级、表格、JSON Lines；`raw` 查看后端原始文本，不受标签开关影响。`--json` / `--format json/pretty` 显式返回完整 JSON 信封，节点/元素始终保留采集到的 tag。
 - Web 默认显示主页面概览与 iframe 目录，折叠子文档和深层区域，名称/属性长文本标记截断，整次文本输出默认最多 10000 字符；`--max-chars` 可调整。框架目录保留 parent/owner 关系，同 URL 的 iframe 仍按不同 fN 区分。底层当前仍完整采集可读取的框架，优化的是返回给 Agent 的内容。
-- `--frame fN` 展开指定 iframe，`--root ref` 展开指定元素子树；同时传入时 root 必须属于该 frame。范围展开、`--snapshot ID`、非零 `--offset` 读取同一份缓存，不重采集/不重编号。分页保留版本、范围、筛选、样式，按 next_offset 续读；零行进展时增大预算。`--filter/--role` 搜索完整所选范围（含 iframe），再限制输出；没有在概览看到目标不代表不存在。
+- `--frame fN` 展开指定 iframe，`--root ref` 展开指定元素子树；同时传入时 root 必须属于该 frame。范围展开、`--snapshot ID`、非零 `--offset` 读取同一份缓存，不重采集/不重编号。分页保留版本、范围、筛选、样式和标签开关，按 next_offset 续读；零行进展时增大预算。`--filter` 匹配 ref、名称、角色和 DOM 标签，`--role` 仍筛选语义角色；两者搜索完整所选范围（含 iframe），再限制输出。角色如 textbox 不等于 HTML 标签，名称可来自 label/placeholder；结合真实 tag、业务上下文和 web xpath 核对，概览未显示目标不证明不存在。标签标注不等于完整 DOM 源码，不补出语义采集省略的节点。
 - 浏览器动作会使缓存失效；页面/所选 iframe 导航刷新、版本替换等情况明确报错，需要先运行不带范围/版本的 snapshot。动态 DOM 变化后也应重新观察。`--full` 显式完整展开所选范围并取消默认字符/长文本截断；仍可组合 `--max-chars`。`--json` 保留整份原始结构，`--output` 保存完整原始文本，不受展示预算影响。
 - `ref` 仅对当前页面当前快照有效，iframe 内的 `ref` 带文档作用域前缀，不能去掉前缀或跨页复用。
 - `web screenshot` 走影刀协议 `browser.captureVisibleArea`（`chrome.tabs.captureVisibleTab`），只抓窗口可视区域且窗口必须可见；`--output` 必须是新文件名，不覆盖已有文件；省略 `--output` 时图像 base64 只在 `--json` 输出中返回。
@@ -276,6 +276,7 @@ xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view tree
 xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view compact
 xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view table
 xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view jsonl
+xbot-cli web snapshot --snapshot <snapshot-id> --show-tag false
 # 同一范围/样式下续读；需要时增加预算或显式完整展开
 xbot-cli web snapshot --snapshot <snapshot-id> --snapshot-view jsonl --offset <next_offset>
 xbot-cli web snapshot --frame <frame-id> --snapshot <snapshot-id> --max-chars 20000
