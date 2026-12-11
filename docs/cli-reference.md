@@ -70,7 +70,7 @@ xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动�
 | `--format text` | 强制输出可读表格 / 树形文本 |
 | `--dry-run` | 离线校验入参并预览将执行的动作，不实际修改或触发后端 |
 | `--yes` | 显式确认高风险写操作（如 `app publish`、`app recycle`、`app open --force`、`oapi` 写接口） |
-| `--expect-app <app-id>` | Studio 写入前的安全断言，防止 GUI 切走后误改其他应用 |
+| `--expect-app <app-id>` | 仅叶命令 schema.requires_studio / supports_expect_app 为 true 时接受；断言当前 Studio 工程。publish/versions/detail/open、task、Web、Win32、oapi、info 不接受 |
 
 ### 文件与标准输入传参（PowerShell 注意事项）
 
@@ -81,6 +81,8 @@ xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动�
 xbot-cli flow params set process2 --operations '@params.json' --expect-app <app-id> --json
 Get-Content hello.py -Raw | xbot-cli flow code write hello --file - --expect-app <app-id> --json
 ```
+
+PowerShell 使用 npm 安装时，可显式运行 `xbot-cli.cmd`，避免 `.ps1` 对 stderr 的 `NativeCommandError` 包装；仍以 CLI JSON 的 error/code/data 与退出码判断结果。超时或非零退出不表示后端操作已取消，同一 Studio 的写入、元素库热更新、保存和退出应逐条完成并核对回执。
 
 ### 退出码速查
 
@@ -109,13 +111,25 @@ xbot-cli app open <app-id> --json                  # 以编辑模式打开应用
 xbot-cli app save --expect-app <app-id> --json     # 保存当前编辑应用
 xbot-cli app exit --expect-app <app-id> --json     # 退出编辑器返回主页面
 xbot-cli app publish <app-id> --log "版本说明" --dry-run --json
-xbot-cli app publish <app-id> --log "版本说明" --yes --json
+xbot-cli app publish <app-id> --log "版本说明" --timeout 600 --yes --json
 
 # 查询与打开“我开发的指令”（list 依赖 oapi 凭据；open 直接走本机客户端）
 xbot-cli activity list --page 1 --page-size 20 --json
 xbot-cli activity open <activity-id> --json
 xbot-cli activity exit --expect-app <activity-id> --json  # 退出编辑器返回主页面
 ```
+
+### 发布前置条件与确认
+
+`app publish` / `activity publish` 使用显式资源 ID，不接受 `--expect-app`。先完成保存与检查，退出目标编辑器，再用 `info --json` 核对账号和 `data.shell_cli.state.hasStudioOpened=false`、`isStudioBusy=false`，并查询 `app/activity versions <ID>` 核对最新版本及修改账号；未确认编辑器退出/空闲时返回 `PUBLISH_STUDIO_NOT_READY`、`applied=false`，不会自动关闭编辑器。
+
+发布只发送一次官方请求，运行中的本机 CLI 发布互斥。`--timeout` 默认 600 秒，可设 1–86400，控制请求返回后的上线确认窗口；发布请求自身最多等待 180 秒，加上读取开销，总耗时可能更长。超时不取消客户端排队任务，不自动重发。
+
+成功要求出现本次候选版本且 `versionStatus=Publish`、`isOnlineVersion=true`，非空 `--log` 必须与 `versionLog` 一致。既支持新版本，也支持已有 Development 原 ID 转为正式上线；不接受历史在线版本作为本次成功。结果包含 `confirmed`、`stage`、`version_id`、`version_status`、`is_online_version`、`log` 和账号证据。省略或空日志采用客户端默认日志。
+
+`PUBLISH_NOT_CONFIRMED` 返回 `baseline_versions`、`observed_versions`、`candidates`、`verification_error` 等证据：`uploaded_only` 仅观察到开发版，`awaiting_online` 尚未在线，`log_mismatch` 说明已在线但日志不符，`unconfirmed/request_failed/account_unconfirmed` 表示证据不足。先只读查 versions 和客户端日志，不自动重复发布或运行业务验证。只有确认前次操作结束、版本正确且无并发后，才决定是否用公开 publish 补齐上线。
+
+登录账号变化、多个候选或其他账号修改的新版本会停止确认。官方发布接口不能固定版本 ID，本机互斥和前后核对不能锁住另一台电脑的编辑；共享工程发布前需协调，避免相互覆盖。
 
 ### 流程读写、静态检查与运行（`flow`）
 

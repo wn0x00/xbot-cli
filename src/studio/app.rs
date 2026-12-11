@@ -233,20 +233,88 @@ fn sync_outcome(app_id: &str, call: Res<Value>, closed: bool, uploaded: bool) ->
     )
 }
 
-pub fn app_publish(app_id: &str, log: Option<&str>) -> Res<CmdOut> {
-    // Snapshot identities before publishing. A matching historical log is not a new release.
-    let baseline = versions_of(app_id)?;
-    let known: HashSet<String> = baseline.iter().filter_map(version_key).collect();
-    if baseline
-        .iter()
-        .any(|version| version_key(version).is_none())
-    {
-        return Err(
-            BackendError::new("VERSIONS_BAD_OUTPUT", "版本列表缺少稳定标识，未执行发布")
-                .with_data(json!({"versions":baseline,"applied":false})),
-        );
+pub fn app_publish(app_id: &str, log: Option<&str>, timeout: u64) -> Res<CmdOut> {
+    let _lock = PublishLock::acquire(r"Local\xbot-cli-publish")?;
+    publish_with(app_id, log, timeout, runtime::shell_cli, sleep)
+}
+
+// The desktop client has one shared publishing queue across app and activity.
+// A kernel mutex disappears on process exit and leaves no stale lock files.
+struct PublishLock(windows::Win32::Foundation::HANDLE);
+
+impl PublishLock {
+    fn acquire(name: &str) -> Res<Self> {
+        use windows::core::HSTRING;
+        use windows::Win32::Foundation::{CloseHandle, WAIT_ABANDONED, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+        let busy = || {
+            BackendError::new(
+                "PUBLISH_BUSY",
+                "已有 CLI 发布正在执行或无法取得发布锁，未执行本次发布",
+            )
+            .with_data(json!({"applied":false}))
+            .with_retryable(false)
+            .with_hint("等待原发布命令结束并检查其结果，不并发提交 app/activity publish")
+        };
+        unsafe {
+            let handle = CreateMutexW(None, false, &HSTRING::from(name)).map_err(|_| busy())?;
+            match WaitForSingleObject(handle, 0) {
+                WAIT_OBJECT_0 | WAIT_ABANDONED => Ok(Self(handle)),
+                _ => {
+                    let _ = CloseHandle(handle);
+                    Err(busy())
+                }
+            }
+        }
     }
-    let publish = runtime::shell_cli(
+}
+
+impl Drop for PublishLock {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = windows::Win32::System::Threading::ReleaseMutex(self.0);
+            let _ = windows::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+// One mutation only. Injectable I/O allows exercising delayed and ambiguous results
+// without publishing a user's application or sleeping for the production timeout.
+fn publish_with(
+    app_id: &str,
+    log: Option<&str>,
+    timeout: u64,
+    mut call: impl FnMut(&[&str], u64) -> Res<Value>,
+    mut pause: impl FnMut(Duration),
+) -> Res<CmdOut> {
+    let account = publish_preflight(&mut call).map_err(publish_not_applied)?;
+    let baseline = call(&["console", "app", "versions", "--app-id", app_id], 30)
+        .and_then(parse_versions)
+        .map_err(publish_not_applied)?;
+    let known: HashSet<String> = baseline.iter().filter_map(version_key).collect();
+    if known.len() != baseline.len() {
+        return Err(BackendError::new(
+            "VERSIONS_BAD_OUTPUT",
+            "版本列表缺少唯一稳定标识，未执行发布",
+        )
+        .with_data(json!({"versions":baseline,"applied":false,"stage":"preflight"})));
+    }
+    // Reading versions can take time: check Studio and account again immediately
+    // before dispatch instead of letting a queued editor upload count as publish.
+    let dispatch_account = publish_preflight(&mut call).map_err(publish_not_applied)?;
+    if dispatch_account["user_id"] != account["user_id"] {
+        return Err(BackendError::new(
+            "PUBLISH_ACCOUNT_CHANGED",
+            "发布前登录账号发生变化，未执行发布",
+        )
+        .with_data(json!({"account":account,"current_account":dispatch_account,"applied":false}))
+        .with_retryable(false));
+    }
+    let mut data = json!({"app_id":app_id,"account":account,"confirmed":false,"stage":"unconfirmed",
+        "published":null,"applied":null,"timeout":timeout,
+        "baseline_version_ids":known,"baseline_versions":version_evidence(&baseline),
+        "observed_versions":[],"candidates":[],"verification_error":null});
+    let publish = call(
         &[
             "console",
             "app",
@@ -258,35 +326,135 @@ pub fn app_publish(app_id: &str, log: Option<&str>) -> Res<CmdOut> {
         ],
         180,
     )
-    .map_err(|error| error.with_retryable(false))?;
+    .map_err(|error| {
+        data["stage"] = json!("request_failed");
+        data["call_error"] = flow::error_evidence(&error);
+        error.with_data(data.clone()).with_retryable(false).with_hint(format!(
+            "请求结果不足以证明发布未发生；先 xbot-cli app versions {app_id} 核对版本、状态及日志，不自动重复发布"))
+    })?;
+    data["publish"] = publish.clone();
     if publish.get("success").and_then(Value::as_bool) == Some(false) {
+        data["stage"] = json!("request_failed");
         return Err(BackendError::new("PUBLISH_FAILED", "后端报告发布失败")
-            .with_data(json!({"app_id":app_id,"response":publish}))
+            .with_data(data)
             .with_retryable(false));
     }
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let mut last_error = None;
-    while Instant::now() < deadline {
-        match versions_of(app_id) {
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(timeout);
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let read_timeout = remaining.as_secs().clamp(1, 30);
+        match call(
+            &["console", "app", "versions", "--app-id", app_id],
+            read_timeout,
+        )
+        .and_then(parse_versions)
+        {
             Ok(versions) => {
-                for v in versions {
-                    if is_new_release(&v, &known, log) {
-                        return Ok((
-                            json!({"confirmed":true,"app_id":app_id,"version":v.get("version"),"version_id":v.get("versionId"),"log":v.get("versionLog"),"publish":publish}),
-                            vec![format!("xbot-cli task run {app_id}   # 运行已发布版本验证")],
-                        ));
+                let candidates = release_candidates(&versions, &baseline);
+                let stage = publish_stage(&candidates, log, account["user_name"].as_str());
+                data["stage"] = json!(stage);
+                data["observed_versions"] = version_evidence(&versions);
+                data["candidates"] = json!(candidates);
+                data["published"] = if candidates.len() == 1 {
+                    json!(online_release(candidates[0]))
+                } else {
+                    Value::Null
+                };
+                data["verification_error"] = Value::Null;
+                data["elapsed_seconds"] = json!(started.elapsed().as_secs());
+                if stage == "conflict" {
+                    return Err(BackendError::new(
+                        "PUBLISH_CONFLICT",
+                        "观察到多个候选版本或其他账号的版本，未确认本次发布",
+                    )
+                    .with_data(data)
+                    .with_retryable(false)
+                    .with_hint(
+                        "核对 versions 中版本 ID、修改账号及在线版本；不要重复发布覆盖他人版本",
+                    ));
+                }
+                if stage == "published" {
+                    let current =
+                        call(&["auth", "current"], 15).and_then(super::client::account_info);
+                    match current {
+                        Ok(current)
+                            if current["user_id"] == account["user_id"]
+                                && current["logged_in"] == true => {}
+                        result => {
+                            data["verification_error"] = match result {
+                                Ok(current) => {
+                                    json!({"code":"PUBLISH_ACCOUNT_CHANGED","account":current})
+                                }
+                                Err(error) => flow::error_evidence(&error),
+                            };
+                            data["stage"] = json!("account_unconfirmed");
+                            break;
+                        }
                     }
+                    let v = candidates[0];
+                    data["confirmed"] = json!(true);
+                    data["published"] = json!(true);
+                    data["applied"] = json!(true);
+                    data["version"] = v["version"].clone();
+                    data["version_id"] = v["versionId"].clone();
+                    data["version_status"] = v["versionStatus"].clone();
+                    data["is_online_version"] = v["isOnlineVersion"].clone();
+                    data["log"] = v["versionLog"].clone();
+                    return Ok((data, vec![]));
                 }
             }
-            Err(error) => last_error = Some(flow::error_evidence(&error)),
+            Err(error) => data["verification_error"] = flow::error_evidence(&error),
         }
-        sleep(Duration::from_secs(3));
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        pause(remaining.min(Duration::from_secs(3)));
+        if Instant::now() >= deadline {
+            break;
+        }
     }
-    Err(BackendError::new("PUBLISH_NOT_CONFIRMED",
-        "publish 调用成功但 60s 内 versions 未出现新版本(服务端内容无变化?)")
-        .with_data(json!({"app_id":app_id,"confirmed":false,"publish":publish,"verification_error":last_error,"baseline_version_ids":known}))
+    data["elapsed_seconds"] = json!(started.elapsed().as_secs());
+    let observation = match data["stage"].as_str() {
+        Some("uploaded_only") => "已观察到开发版（Development），尚未确认正式上线",
+        Some("awaiting_online") => "已观察到 Publish 状态，尚未确认在线版本",
+        Some("log_mismatch") => "已观察到正式在线版本，但更新日志与请求不一致",
+        Some("account_unconfirmed") => "已观察到正式在线版本，但无法确认登录账号保持一致",
+        _ => "尚未观察到可归属于本次请求的正式在线版本",
+    };
+    Err(BackendError::new("PUBLISH_NOT_CONFIRMED", format!("{observation}；确认等待上限 {timeout}s，后端任务可能仍在执行"))
+        .with_data(data)
         .with_retryable(false)
-        .with_hint(format!("先 xbot-cli app versions {app_id} 检查版本；发布结果未确认，不要自动重复发布")))
+        .with_hint(format!("先 xbot-cli app versions {app_id} 核对版本 ID、versionStatus、isOnlineVersion 和 versionLog；不要自动重复发布。仅 Development 时，须确认前次请求已结束、版本正确且无并发，再决定是否补上线")))
+}
+
+fn publish_not_applied(mut error: BackendError) -> BackendError {
+    let mut data = error.data.take().unwrap_or_else(|| json!({}));
+    if !data.is_object() {
+        data = json!({"cause":data});
+    }
+    data["applied"] = json!(false);
+    data["stage"] = json!("preflight");
+    error.with_data(data).with_retryable(false)
+}
+
+fn publish_preflight(call: &mut impl FnMut(&[&str], u64) -> Res<Value>) -> Res<Value> {
+    let state = call(&["system", "state"], 15)?;
+    if state["hasStudioOpened"] != false || state["isStudioBusy"] != false {
+        return Err(BackendError::new("PUBLISH_STUDIO_NOT_READY", "编辑器尚未退出或忙碌状态未确认空闲，未执行发布")
+            .with_data(json!({"state":state,"applied":false}))
+            .with_retryable(false)
+            .with_hint("先核对并保存目标工程，使用 app exit/activity exit 退出编辑器返回主页面；再用 info 确认 hasStudioOpened=false、isStudioBusy=false。不要叠加 save/reload/publish"));
+    }
+    let account = super::client::account_info(call(&["auth", "current"], 15)?)?;
+    if account["logged_in"] != true {
+        return Err(
+            BackendError::new("AUTH_REQUIRED", "客户端未登录，未执行发布")
+                .with_data(json!({"account":account,"applied":false})),
+        );
+    }
+    Ok(account)
 }
 
 fn version_key(version: &Value) -> Option<String> {
@@ -301,15 +469,97 @@ fn version_key(version: &Value) -> Option<String> {
     None
 }
 
-fn is_new_release(version: &Value, known: &HashSet<String>, log: Option<&str>) -> bool {
-    version_key(version).is_some_and(|key| !known.contains(&key))
-        && log.filter(|s| !s.is_empty()).is_none_or(|expected| {
-            version.get("versionLog").and_then(Value::as_str) == Some(expected)
+fn online_release(version: &Value) -> bool {
+    version["versionStatus"] == "Publish" && version["isOnlineVersion"] == true
+}
+
+fn release_candidates<'a>(versions: &'a [Value], baseline: &[Value]) -> Vec<&'a Value> {
+    versions
+        .iter()
+        .filter(|v| {
+            let Some(key) = version_key(v) else {
+                return false;
+            };
+            let old = baseline
+                .iter()
+                .find(|old| version_key(old).as_ref() == Some(&key));
+            old.is_none_or(|old| {
+                !online_release(old)
+                    && ["versionStatus", "isOnlineVersion", "versionLog"]
+                        .iter()
+                        .any(|field| old[*field] != v[*field])
+            })
         })
+        .collect()
+}
+
+fn publish_stage(
+    candidates: &[&Value],
+    log: Option<&str>,
+    user_name: Option<&str>,
+) -> &'static str {
+    if candidates.len() > 1
+        || candidates.iter().any(|v| {
+            v["modifierUserName"]
+                .as_str()
+                .filter(|name| !name.is_empty())
+                .zip(user_name)
+                .is_some_and(|(actual, expected)| !actual.eq_ignore_ascii_case(expected))
+        })
+    {
+        return "conflict";
+    }
+    let Some(v) = candidates.first() else {
+        return "unconfirmed";
+    };
+    if v["versionStatus"] == "Development" {
+        return "uploaded_only";
+    }
+    if v["versionStatus"] != "Publish" {
+        return "unconfirmed";
+    }
+    if v["isOnlineVersion"] != true {
+        return "awaiting_online";
+    }
+    if log
+        .filter(|s| !s.is_empty())
+        .is_some_and(|expected| v["versionLog"].as_str() != Some(expected))
+    {
+        return "log_mismatch";
+    }
+    "published"
+}
+
+fn version_evidence(versions: &[Value]) -> Value {
+    json!(versions
+        .iter()
+        .map(|v| {
+            let mut fields = serde_json::Map::new();
+            for key in [
+                "versionId",
+                "version",
+                "versionStatus",
+                "isOnlineVersion",
+                "versionLog",
+                "modifierUserName",
+                "createTime",
+                "updateTime",
+            ] {
+                if let Some(value) = v.get(key) {
+                    fields.insert(key.into(), value.clone());
+                }
+            }
+            Value::Object(fields)
+        })
+        .collect::<Vec<_>>())
 }
 
 fn versions_of(app_id: &str) -> Res<Vec<Value>> {
     let d = runtime::shell_cli(&["console", "app", "versions", "--app-id", app_id], 30)?;
+    parse_versions(d)
+}
+
+fn parse_versions(d: Value) -> Res<Vec<Value>> {
     if let Some(a) = d.as_array() {
         return Ok(a.clone());
     }
@@ -477,6 +727,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn publishing_lock_blocks_a_concurrent_thread_and_releases_after_drop() {
+        let name = format!(r"Local\xbot-cli-publish-test-{}", std::process::id());
+        let lock = PublishLock::acquire(&name).unwrap();
+        let competitor = name.clone();
+        std::thread::spawn(move || {
+            let error = PublishLock::acquire(&competitor)
+                .err()
+                .expect("lock must be held");
+            assert_eq!(error.code, "PUBLISH_BUSY");
+            assert_eq!(error.data.unwrap()["applied"], false);
+        })
+        .join()
+        .unwrap();
+        drop(lock);
+        assert!(PublishLock::acquire(&name).is_ok());
+    }
+
+    #[test]
     fn closing_studio_does_not_turn_a_failed_sync_into_success() {
         let error = sync_outcome(
             "app-1",
@@ -511,24 +779,284 @@ mod tests {
     }
 
     #[test]
-    fn publish_requires_new_identity_even_when_log_is_reused() {
-        let old = json!({"versionId":"old-id","version":"1.0","versionLog":"same log"});
-        let known = HashSet::from([version_key(&old).unwrap()]);
-        assert!(!is_new_release(&old, &known, Some("same log")));
-        assert!(is_new_release(
-            &json!({"versionId":"new-id","versionLog":"same log"}),
-            &known,
-            Some("same log")
-        ));
-        assert!(!is_new_release(
-            &json!({"versionId":"new-id","versionLog":"other log"}),
-            &known,
-            Some("same log")
-        ));
-        assert!(!is_new_release(
-            &json!({"versionLog":"same log"}),
-            &known,
-            Some("same log")
-        ));
+    fn historical_online_version_cannot_confirm_a_new_publish() {
+        let old = release("old", "Publish", true);
+        assert!(
+            release_candidates(std::slice::from_ref(&old), std::slice::from_ref(&old)).is_empty()
+        );
+    }
+
+    fn release(id: &str, status: &str, online: bool) -> Value {
+        json!({"versionId":id,"version":"26.12.3","versionStatus":status,
+            "isOnlineVersion":online,"versionLog":"release log","modifierUserName":"owner@example"})
+    }
+
+    #[test]
+    fn development_and_incomplete_release_never_confirm_even_without_a_log() {
+        for (version, expected) in [
+            (release("new", "Development", false), "uploaded_only"),
+            (release("new", "Development", true), "uploaded_only"),
+            (release("new", "Publish", false), "awaiting_online"),
+            (
+                json!({"versionId":"new","versionStatus":"Publish"}),
+                "awaiting_online",
+            ),
+            (
+                json!({"versionId":"new","isOnlineVersion":true}),
+                "unconfirmed",
+            ),
+        ] {
+            assert_eq!(publish_stage(&[&version], None, None), expected);
+        }
+    }
+
+    #[test]
+    fn existing_development_id_can_be_promoted_and_old_online_is_ignored() {
+        let dev = release("same-id", "Development", false);
+        let old = release("old", "Publish", true);
+        let mut offline = old.clone();
+        offline["isOnlineVersion"] = json!(false);
+        let published = release("same-id", "Publish", true);
+        let versions = vec![published.clone(), offline];
+        let candidates = release_candidates(&versions, &[dev, old]);
+        assert_eq!(candidates, vec![&published]);
+        assert_eq!(
+            publish_stage(&candidates, Some("release log"), Some("owner@example")),
+            "published"
+        );
+    }
+
+    #[test]
+    fn online_flag_and_exact_requested_log_are_required() {
+        let published = release("new", "Publish", true);
+        assert_eq!(
+            publish_stage(&[&published], Some("different"), None),
+            "log_mismatch"
+        );
+        assert_eq!(publish_stage(&[&published], Some(""), None), "published");
+        assert_eq!(publish_stage(&[&published], None, None), "published");
+        assert_eq!(
+            publish_stage(&[&published], None, Some("other@example")),
+            "conflict"
+        );
+        assert_eq!(
+            publish_stage(&[&published, &published], None, None),
+            "conflict"
+        );
+    }
+
+    // Route the complete workflow through fake official shell responses. Every
+    // observation is consumed once so unexpected reads/mutations fail the test.
+    struct PublishBackend {
+        states: std::collections::VecDeque<Value>,
+        accounts: std::collections::VecDeque<Value>,
+        versions: std::collections::VecDeque<Res<Value>>,
+        request: Option<Res<Value>>,
+        mutations: usize,
+    }
+
+    impl PublishBackend {
+        fn new(baseline: Value, observations: Vec<Res<Value>>) -> Self {
+            Self {
+                states: vec![json!({"hasStudioOpened":false,"isStudioBusy":false}); 2].into(),
+                accounts: vec![
+                    json!({"loggedIn":true,"userId":"owner-id","userName":"owner@example"});
+                    3
+                ]
+                .into(),
+                versions: std::iter::once(Ok(baseline)).chain(observations).collect(),
+                request: Some(Ok(json!({"success":true}))),
+                mutations: 0,
+            }
+        }
+
+        fn run(&mut self, timeout: u64) -> Res<CmdOut> {
+            publish_with(
+                "target-id",
+                Some("release log"),
+                timeout,
+                |args, _| match args {
+                    ["system", "state"] => {
+                        Ok(self.states.pop_front().expect("unexpected state read"))
+                    }
+                    ["auth", "current"] => {
+                        Ok(self.accounts.pop_front().expect("unexpected account read"))
+                    }
+                    ["console", "app", "versions", "--app-id", "target-id"] => {
+                        self.versions.pop_front().expect("unexpected versions read")
+                    }
+                    ["console", "app", "publish", "--app-id", "target-id", "--update-log", "release log"] =>
+                    {
+                        self.mutations += 1;
+                        self.request.take().expect("publish must never be replayed")
+                    }
+                    _ => panic!("unexpected backend call: {args:?}"),
+                },
+                |_| {},
+            )
+        }
+    }
+
+    #[test]
+    fn publish_waits_through_development_and_transient_read_failure_without_replaying() {
+        let mut backend = PublishBackend::new(
+            json!([]),
+            vec![
+                Err(BackendError::new("TIMEOUT", "transient read error")),
+                Ok(json!([release("new", "Development", false)])),
+                Ok(json!([release("new", "Publish", true)])),
+            ],
+        );
+        let (data, next) = backend.run(600).unwrap();
+        assert_eq!(backend.mutations, 1);
+        assert_eq!(data["confirmed"], true);
+        assert_eq!(data["version_id"], "new");
+        assert_eq!(data["version_status"], "Publish");
+        assert_eq!(data["is_online_version"], true);
+        assert_eq!(data["verification_error"], Value::Null);
+        assert!(next.is_empty()); // publishing does not authorize a business run
+    }
+
+    #[test]
+    fn workflow_confirms_same_id_promotion() {
+        let mut backend = PublishBackend::new(
+            json!([release("same", "Development", false)]),
+            vec![Ok(json!([release("same", "Publish", true)]))],
+        );
+        assert_eq!(backend.run(600).unwrap().0["confirmed"], true);
+        assert_eq!(backend.mutations, 1);
+    }
+
+    #[test]
+    fn failed_verification_preserves_baseline_and_unknown_outcome() {
+        let baseline = release("old", "Publish", true);
+        let mut backend = PublishBackend::new(
+            json!([baseline.clone()]),
+            vec![Err(BackendError::new("TIMEOUT", "versions unavailable"))],
+        );
+        let error = backend.run(0).unwrap_err();
+        let data = error.data.unwrap();
+        assert_eq!(data["baseline_versions"][0], baseline);
+        assert_eq!(data["observed_versions"], json!([]));
+        assert_eq!(data["verification_error"]["code"], "TIMEOUT");
+        assert_eq!(data["published"], Value::Null);
+        assert_eq!(data["applied"], Value::Null);
+        assert_eq!(backend.mutations, 1);
+    }
+
+    #[test]
+    fn preflight_and_request_rejections_preserve_their_actual_phase() {
+        let mut backend = PublishBackend::new(json!({"unexpected":"response"}), vec![]);
+        let error = backend.run(0).unwrap_err();
+        assert_eq!(error.code, "VERSIONS_BAD_OUTPUT");
+        assert_eq!(error.data.unwrap()["applied"], false);
+        assert_eq!(backend.mutations, 0);
+        let mut backend = PublishBackend::new(json!([]), vec![]);
+        backend.accounts[0] = json!({"loggedIn":false});
+        assert_eq!(backend.run(0).unwrap_err().code, "AUTH_REQUIRED");
+        assert_eq!(backend.mutations, 0);
+        let mut backend = PublishBackend::new(json!([]), vec![]);
+        backend.request = Some(Ok(json!({"success":false,"message":"rejected"})));
+        let error = backend.run(0).unwrap_err();
+        assert_eq!(error.code, "PUBLISH_FAILED");
+        assert_eq!(error.data.unwrap()["publish"]["message"], "rejected");
+        assert_eq!(backend.mutations, 1);
+    }
+
+    #[test]
+    fn timeout_retains_development_and_log_mismatch_evidence_without_replay() {
+        for (mut version, expected) in [
+            (release("new", "Development", false), "uploaded_only"),
+            (release("new", "Publish", true), "log_mismatch"),
+        ] {
+            if expected == "log_mismatch" {
+                version["versionLog"] = json!("unexpected log");
+            }
+            let mut backend = PublishBackend::new(json!([]), vec![Ok(json!([version.clone()]))]);
+            let error = backend.run(0).unwrap_err();
+            assert_eq!(backend.mutations, 1);
+            assert_eq!(error.code, "PUBLISH_NOT_CONFIRMED");
+            assert_eq!(error.retryable, Some(false));
+            let data = error.data.unwrap();
+            assert_eq!(data["stage"], expected);
+            assert_eq!(data["observed_versions"][0], version);
+            assert_eq!(data["applied"], Value::Null);
+            assert!(!error.message.contains("服务端内容无变化"));
+        }
+    }
+
+    #[test]
+    fn open_busy_unknown_and_changed_studio_are_rejected_before_publish() {
+        for state in [
+            json!({"hasStudioOpened":true,"isStudioBusy":false}),
+            json!({"hasStudioOpened":false,"isStudioBusy":true}),
+            json!({"hasStudioOpened":false}),
+            json!({}),
+        ] {
+            for index in 0..2 {
+                let mut backend = PublishBackend::new(json!([]), vec![]);
+                backend.states[index] = state.clone();
+                let error = backend.run(600).unwrap_err();
+                assert_eq!(error.code, "PUBLISH_STUDIO_NOT_READY");
+                assert_eq!(error.data.unwrap()["applied"], false);
+                assert_eq!(backend.mutations, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn ambiguous_request_failure_preserves_cause_and_never_reissues() {
+        let mut backend = PublishBackend::new(json!([]), vec![]);
+        backend.request =
+            Some(Err(BackendError::new("TIMEOUT", "lost response")
+                .with_data(json!({"native":"details"}))));
+        let error = backend.run(600).unwrap_err();
+        assert_eq!(error.code, "TIMEOUT");
+        assert_eq!(error.retryable, Some(false));
+        assert_eq!(
+            error.data.as_ref().unwrap()["call_error"]["data"]["native"],
+            "details"
+        );
+        assert_eq!(error.data.unwrap()["stage"], "request_failed");
+        assert_eq!(backend.mutations, 1);
+    }
+
+    #[test]
+    fn account_changes_cannot_be_reported_as_a_successful_publish() {
+        for index in 1..=2 {
+            let mut backend = PublishBackend::new(
+                json!([]),
+                vec![Ok(json!([release("new", "Publish", true)]))],
+            );
+            backend.accounts[index]["userId"] = json!("other-id");
+            let error = backend.run(0).unwrap_err();
+            assert_eq!(backend.mutations, if index == 1 { 0 } else { 1 });
+            assert_eq!(
+                error.code,
+                if index == 1 {
+                    "PUBLISH_ACCOUNT_CHANGED"
+                } else {
+                    "PUBLISH_NOT_CONFIRMED"
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_baseline_or_competing_versions_never_report_success() {
+        let mut backend = PublishBackend::new(json!([{"versionLog":"no identity"}]), vec![]);
+        assert_eq!(backend.run(0).unwrap_err().code, "VERSIONS_BAD_OUTPUT");
+        assert_eq!(backend.mutations, 0);
+        for observations in [
+            json!([
+                release("first", "Publish", true),
+                release("second", "Development", false)
+            ]),
+            json!([{"versionId":"foreign","versionStatus":"Publish","isOnlineVersion":true,"modifierUserName":"other@example"}]),
+        ] {
+            let mut backend = PublishBackend::new(json!([]), vec![Ok(observations)]);
+            assert_eq!(backend.run(0).unwrap_err().code, "PUBLISH_CONFLICT");
+            assert_eq!(backend.mutations, 1);
+        }
     }
 }

@@ -150,8 +150,8 @@ pub fn exit() -> Res<CmdOut> {
     Ok((data, vec![]))
 }
 
-pub fn publish(activity_id: &str, log: Option<&str>) -> Res<CmdOut> {
-    app::app_publish(activity_id, log)
+pub fn publish(activity_id: &str, log: Option<&str>, timeout: u64) -> Res<CmdOut> {
+    app::app_publish(activity_id, log, timeout)
 }
 
 pub fn versions(activity_id: &str) -> Res<CmdOut> {

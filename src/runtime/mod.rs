@@ -174,6 +174,10 @@ fn classify_error(code: &str) -> (&'static str, i32, bool) {
     if matches!(
         code,
         "STUDIO_BUSY"
+            | "PUBLISH_BUSY"
+            | "PUBLISH_STUDIO_NOT_READY"
+            | "PUBLISH_ACCOUNT_CHANGED"
+            | "PUBLISH_CONFLICT"
             | "OPEN_MISMATCH"
             | "VIEW_MODE_READONLY"
             | "already_running"

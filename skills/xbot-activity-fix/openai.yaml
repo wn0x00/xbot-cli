@@ -2,5 +2,5 @@
 # Codex 标准读取路径为 agents/openai.yaml；此处保留配置内容，不保证自动加载。
 interface:
   display_name: "影刀指令维护与修复"
-  short_description: "维护影刀指令，保护编码及未授权配置，核对新增参数文案并验证修复"
-  default_prompt: "使用 $xbot-activity-fix 维护这项影刀指令，禁止改编码，保持未获授权的名称、开关和分组不变，新增参数须完善所属指令文案并验证。"
+  short_description: "按固定命令流程直接进入目标并修复验证，保护编码与配置，最终退出编辑器"
+  default_prompt: "使用 $xbot-activity-fix 按命令流程维护此指令：已知 UUID 直接 open，当前工程直接 current，按需读取、最小修复、验证保存，成功或失败最终都退出编辑器并确认。禁止改编码和未授权的名称、开关、分组，新增参数完善所属指令文案。"
