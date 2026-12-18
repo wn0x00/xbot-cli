@@ -47,7 +47,7 @@ pub fn app_new(name: &str, desc: Option<&str>) -> Res<CmdOut> {
             "xbot-cli flow list                       # 先确认默认 main 的类型".into(),
             "xbot-cli flow create hello --kind code    # CodeFlow:新建代码流程后再 code write"
                 .into(),
-            "xbot-cli flow visual list main --detail        # VisualFlow:读取默认 main 的块".into(),
+            "xbot-cli flow get main        # 读取默认流程".into(),
         ],
     ))
 }

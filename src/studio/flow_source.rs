@@ -7,35 +7,6 @@ fn target(flow: Option<&str>, modern: bool) -> Res<String> {
     runtime::resolve_flow_id(flow, if modern { None } else { Some("code") })
 }
 
-pub fn read(
-    flow: Option<&str>,
-    offset: Option<u64>,
-    limit: Option<u64>,
-    block_nos: Option<&str>,
-) -> Res<CmdOut> {
-    if let Some(numbers) = block_nos {
-        validate_block_nos(numbers)?;
-    }
-    let modern = crate::runtime::studio_mcp::is_copilot()?;
-    if block_nos.is_some() && !modern {
-        return Err(crate::runtime::studio_mcp::unsupported(
-            "flow read --block-nos (requires 6.4)",
-        ));
-    }
-    let id = target(flow, modern)?;
-    let mut args = json!({"flow_id":id});
-    if let Some(n) = offset {
-        args["offset"] = json!(n);
-    }
-    if let Some(n) = limit {
-        args["limit"] = json!(n);
-    }
-    if let Some(n) = block_nos {
-        args["block_nos"] = json!(n);
-    }
-    Ok((runtime::mcp("flow.source.read", args, 130)?, vec![]))
-}
-
 pub fn write(flow: Option<&str>, content: &str) -> Res<CmdOut> {
     let modern = crate::runtime::studio_mcp::is_copilot()?;
     let id = target(flow, modern)?;
@@ -72,7 +43,7 @@ pub fn validate_block_nos(selection: &str) -> Res<()> {
     let invalid = || {
         BackendError::new(
             "BAD_INPUT",
-            "block-nos 必须是正整数、范围或逗号组合，例如 10:20,25",
+            "block-nos 必须是正整数、范围或逗号组合，例如 '10:20,25'",
         )
     };
     if selection.is_empty() || selection.len() > 2048 {

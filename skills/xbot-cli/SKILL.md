@@ -11,8 +11,8 @@ description: 查询或使用 xbot-cli 命令、参数、输出和客户端兼容
 Get-Command xbot-cli | Select-Object Source
 xbot-cli version --json
 xbot-cli help
-xbot-cli help flow source read
-xbot-cli schema flow source read
+xbot-cli help flow get
+xbot-cli schema flow get
 ```
 
 | 能力 | 入口 |

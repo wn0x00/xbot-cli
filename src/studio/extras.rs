@@ -1,6 +1,6 @@
 //! code / browser 命令组。
 //!
-//! code    — codeflow.read/write/edit(部分替换),CodeFlow 的代码面
+//! code    — codeflow.write/edit(部分替换),CodeFlow 的代码面
 //! browser — Chrome Bridge 的 CLI 兼容封装,浏览器自动化
 
 use serde_json::{json, Value};
@@ -11,14 +11,6 @@ use crate::runtime::{self, BackendError, Res};
 use crate::studio::flow;
 
 // ---------- code(CodeFlow 代码面) ----------
-
-pub fn code_read(flow_id: Option<&str>) -> Res<CmdOut> {
-    let flow_id = runtime::resolve_flow_id(flow_id, Some("code"))?;
-    Ok((
-        runtime::mcp("codeflow.read", json!({"flow_id": flow_id}), 130)?,
-        vec![],
-    ))
-}
 
 pub fn code_write(flow_id: Option<&str>, file: &str) -> Res<CmdOut> {
     code_write_prepared(flow_id, &runtime::read_file_or_stdin(file)?)

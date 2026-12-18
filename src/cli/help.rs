@@ -139,15 +139,15 @@ fn examples(path: &[&str]) -> &'static [&'static str] {
         ],
         ["flow"] => &[
             "xbot-cli flow list",
-            "xbot-cli flow get main",
+            "xbot-cli flow get main --offset 1 --limit 200",
             "xbot-cli flow check main",
         ],
         ["flow", "code"] => &[
-            "xbot-cli flow code read main",
+            "xbot-cli flow get main",
             "xbot-cli flow code write main --file main.py --dry-run",
         ],
         ["flow", "visual"] => &[
-            "xbot-cli flow visual list main",
+            "xbot-cli flow get main",
             "xbot-cli flow visual fill main --fills @fills.json --dry-run",
         ],
         ["flow", "params"] => &[

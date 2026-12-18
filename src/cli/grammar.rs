@@ -484,10 +484,10 @@ pub(crate) enum ActivitySub {
 
 #[derive(Subcommand)]
 pub(crate) enum FlowSub {
-    /// 流程源码读写；6.4 支持 VisualFlow 和 CodeFlow，6.3 支持 CodeFlow
+    /// 写入和编辑流程源码；6.4 支持 VisualFlow 和 CodeFlow，6.3 支持 CodeFlow
     #[command(subcommand)]
     Source(FlowSourceSub),
-    /// CodeFlow 源码读写
+    /// 写入和编辑 CodeFlow 源码
     #[command(subcommand)]
     Code(CodeSub),
     /// VisualFlow 块、字段和变量
@@ -513,9 +513,15 @@ pub(crate) enum FlowSub {
         #[arg(long, value_parser = ["code", "visual"], default_value = "code")]
         kind: String,
     },
-    /// 按类型读取源码或 VisualFlow 详细块
+    /// 自动读取流程源码或旧版 VisualFlow 块
     #[command(alias = "read")]
-    Get { flow_id: Option<String> },
+    Get {
+        #[command(flatten)]
+        read: FlowReadArgs,
+        /// 旧版 VisualFlow 仅返回块摘要，默认返回详情
+        #[arg(long, conflicts_with = "block_nos")]
+        summary: bool,
+    },
     /// 流程 In/Out 参数
     #[command(subcommand)]
     Params(FlowParamsSub),
@@ -545,18 +551,28 @@ pub(crate) enum FlowSub {
     },
 }
 
+pub(crate) const FLOW_READ_MAX_OFFSET: i64 = i32::MAX as i64;
+pub(crate) const FLOW_READ_MAX_LIMIT: i64 = 2000;
+
+#[derive(Args, Default)]
+pub(crate) struct FlowReadArgs {
+    pub flow_id: Option<String>,
+    /// 起始行或块序号，从 1 开始
+    #[arg(long, value_parser = clap::value_parser!(i64).range(1..=FLOW_READ_MAX_OFFSET))]
+    pub offset: Option<i64>,
+    /// 最多读取的行数或块数，范围 1 到 2000
+    #[arg(long, value_parser = clap::value_parser!(i64).range(1..=FLOW_READ_MAX_LIMIT))]
+    pub limit: Option<i64>,
+    /// 按新版 VisualFlow 指令编号读取，例如 '10:20,25'，最多 100 个，不能与分页混用
+    #[arg(long, conflicts_with_all = ["offset", "limit"])]
+    pub block_nos: Option<String>,
+}
+
 #[derive(Subcommand)]
 pub(crate) enum FlowSourceSub {
     /// 分页读取源码，或按 6.4 可视化指令编号读取
-    Read {
-        flow_id: Option<String>,
-        #[arg(long, value_parser = clap::value_parser!(u64).range(1..=2147483647), conflicts_with = "block_nos")]
-        offset: Option<u64>,
-        #[arg(long, value_parser = clap::value_parser!(u64).range(1..=2000), conflicts_with = "block_nos")]
-        limit: Option<u64>,
-        #[arg(long)]
-        block_nos: Option<String>,
-    },
+    #[command(hide = true)]
+    Read(FlowReadArgs),
     /// 整体写入源码，--file - 从标准输入读取
     Write {
         flow_id: Option<String>,
@@ -593,6 +609,7 @@ pub(crate) enum FlowParamsSub {
 #[derive(Subcommand)]
 pub(crate) enum CodeSub {
     /// 读取 CodeFlow 源码
+    #[command(hide = true)]
     Read { flow_id: Option<String> },
     /// 全量写 CodeFlow 源码
     Write {
@@ -629,6 +646,7 @@ pub(crate) enum VisualSub {
         flow_id: Option<String>,
     },
     /// 分页读取 VisualFlow 块
+    #[command(hide = true)]
     List {
         flow_id: Option<String>,
         #[arg(long)]

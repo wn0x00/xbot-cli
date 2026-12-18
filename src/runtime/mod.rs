@@ -370,6 +370,11 @@ pub fn require_expected_app(expected: &str) -> Res<()> {
 
 /// 省略 flow_id 时优先活动流程;类型不符时仅在唯一候选时自动选择。
 pub fn resolve_flow_id(flow_id: Option<&str>, kind: Option<&str>) -> Res<String> {
+    Ok(resolve_flow(flow_id, kind)?.0)
+}
+
+/// 从同一条流程记录取得 ID 和类型，避免调用方重新查询、按名称二次匹配。
+pub fn resolve_flow(flow_id: Option<&str>, kind: Option<&str>) -> Res<(String, Option<String>)> {
     let active = if flow_id.filter(|id| !id.is_empty()).is_none() {
         mcp("app.get_info", json!({}), 30)?
             .pointer("/flows/active_flow_id")
@@ -394,7 +399,15 @@ fn resolve_flow_from_list(
     kind: Option<&str>,
     active: Option<&str>,
     flows: &[Value],
-) -> Res<String> {
+) -> Res<(String, Option<String>)> {
+    let resolved = |id: &str, flow: &Value| {
+        (
+            id.to_owned(),
+            flow.get("flow_kind")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        )
+    };
     if let Some(requested) = flow_id.filter(|id| !id.is_empty()) {
         // IDs win over names; duplicate names must not silently select an arbitrary flow.
         let exact = flows
@@ -439,20 +452,20 @@ fn resolve_flow_from_list(
             .get("flow_id")
             .and_then(Value::as_str)
             .filter(|id| !id.is_empty())
-            .map(str::to_owned)
+            .map(|id| resolved(id, flow))
             .ok_or_else(|| {
                 BackendError::new("MCP_BAD_RESPONSE", "流程记录缺少 flow_id")
                     .with_data(flow.clone())
             });
     }
     if let Some(active_id) = active {
-        if flows.iter().any(|f| {
+        if let Some(flow) = flows.iter().find(|f| {
             f.get("flow_id").and_then(Value::as_str) == Some(active_id)
                 && kind
                     .map(|k| f.get("flow_kind").and_then(Value::as_str) == Some(k))
                     .unwrap_or(true)
         }) {
-            return Ok(active_id.to_string());
+            return Ok(resolved(active_id, flow));
         }
     }
     let candidates: Vec<&Value> = flows
@@ -464,7 +477,7 @@ fn resolve_flow_from_list(
         .collect();
     if candidates.len() == 1 {
         if let Some(id) = candidates[0].get("flow_id").and_then(Value::as_str) {
-            return Ok(id.to_string());
+            return Ok(resolved(id, candidates[0]));
         }
     }
     let choices: Vec<Value> = candidates
@@ -577,7 +590,7 @@ mod tests {
     fn explicit_flow_name_is_resolved_and_type_checked() {
         assert_eq!(
             resolve_flow_from_list(Some("code-name"), Some("code"), None, &flows()).unwrap(),
-            "code-id"
+            ("code-id".to_owned(), Some("code".to_owned()))
         );
         assert_eq!(
             resolve_flow_from_list(Some("code-id"), Some("visual"), None, &flows())
@@ -597,11 +610,11 @@ mod tests {
     fn implicit_flow_prefers_active_then_unique_matching_type() {
         assert_eq!(
             resolve_flow_from_list(None, None, Some("visual-id"), &flows()).unwrap(),
-            "visual-id"
+            ("visual-id".to_owned(), Some("visual".to_owned()))
         );
         assert_eq!(
             resolve_flow_from_list(None, Some("code"), Some("visual-id"), &flows()).unwrap(),
-            "code-id"
+            ("code-id".to_owned(), Some("code".to_owned()))
         );
         assert_eq!(
             resolve_flow_from_list(None, None, None, &flows())

@@ -87,12 +87,45 @@ fn requested_mode(args: &[OsString], terminal: bool, discovery: bool) -> OutputM
     }
 }
 
-fn parser_error(root: &clap::Command, args: &[OsString], error: clap::Error) -> BackendError {
-    use clap::error::ContextKind;
-    let scope = help::partial_path(root, args);
-    let invocation = format!("xbot-cli {}", scope.join(" "))
-        .trim_end()
-        .to_owned();
+fn parser_error(root: &clap::Command, args: &[OsString], mut error: clap::Error) -> BackendError {
+    use clap::error::{ContextKind, ContextValue};
+    let mut scope = help::partial_path(root, args).join(" ");
+    // Clap 仍会推荐隐藏子命令。同步修正终端提示和结构化建议。
+    let hidden = match scope.as_str() {
+        "flow source" | "flow code" | "code" => Some("read"),
+        "flow visual" | "visual" => Some("list"),
+        _ => None,
+    };
+    if let Some(old) = hidden {
+        // 参数置于子命令前时，Clap 只提供形如 'read --offset' 的文本提示。
+        let corrected = match error.get(ContextKind::SuggestedSubcommand) {
+            Some(ContextValue::Strings(items)) => {
+                items.iter().position(|item| item == old).map(|i| {
+                    let mut items = items.clone();
+                    items[i] = "flow get".into();
+                    items
+                })
+            }
+            _ if error
+                .get(ContextKind::Suggested)
+                .is_some_and(|tips| tips.to_string().contains(&format!("'{old} --"))) =>
+            {
+                error.remove(ContextKind::Suggested);
+                Some(vec!["flow get".into()])
+            }
+            _ => None,
+        };
+        if let Some(items) = corrected {
+            if items.len() == 1 {
+                scope = "flow get".into();
+            }
+            error.insert(
+                ContextKind::SuggestedSubcommand,
+                ContextValue::Strings(items),
+            );
+        }
+    }
+    let invocation = format!("xbot-cli {scope}").trim_end().to_owned();
     let usage = error.get(ContextKind::Usage).map(ToString::to_string);
     let suggestions: Vec<String> = [
         ContextKind::SuggestedSubcommand,
@@ -101,7 +134,11 @@ fn parser_error(root: &clap::Command, args: &[OsString], error: clap::Error) -> 
         ContextKind::SuggestedCommand,
     ]
     .iter()
-    .filter_map(|kind| error.get(*kind).map(ToString::to_string))
+    .filter_map(|kind| error.get(*kind))
+    .flat_map(|value| match value {
+        ContextValue::Strings(items) if hidden.is_some() => items.clone(),
+        _ => vec![value.to_string()],
+    })
     .collect();
     let text = error.to_string();
     let message = text
