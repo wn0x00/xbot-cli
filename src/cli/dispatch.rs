@@ -105,17 +105,7 @@ pub fn execute(group: Group) -> Res<CmdOut> {
             AppSub::Recycle { app_id } => a::app_recycle(&app_id),
         },
         Group::Flow(sub) => match sub {
-            FlowSub::Source(FlowSourceSub::Read {
-                flow_id,
-                offset,
-                limit,
-                block_nos,
-            }) => crate::studio::flow_source::read(
-                flow_id.as_deref(),
-                offset,
-                limit,
-                block_nos.as_deref(),
-            ),
+            FlowSub::Source(FlowSourceSub::Read(read)) => f::flow_get(read, f::ReadMode::Source),
             FlowSub::Source(_) => Err(BackendError::new("BAD_ARGS", "源码写入必须先准备输入")),
             FlowSub::Code(sub) => execute(Group::Code(sub)),
             FlowSub::Visual(sub) => execute(Group::Visual(sub)),
@@ -123,7 +113,7 @@ pub fn execute(group: Group) -> Res<CmdOut> {
             FlowSub::Wait { run_id, timeout } => f::flow_wait(&run_id, timeout),
             FlowSub::List => f::flow_list(),
             FlowSub::Create { name, kind } => f::flow_new(&name, &kind),
-            FlowSub::Get { flow_id } => f::flow_get(flow_id.as_deref()),
+            FlowSub::Get { read, summary } => f::flow_get(read, f::ReadMode::Auto { summary }),
             FlowSub::Params(params) => match params {
                 FlowParamsSub::Types => crate::studio::flow_params::types(),
                 FlowParamsSub::List { flow_id } => f::flow_params(flow_id.as_deref()),
@@ -138,7 +128,13 @@ pub fn execute(group: Group) -> Res<CmdOut> {
             FlowSub::Logs { cursor, limit } => f::flow_logs(cursor, limit),
         },
         Group::Code(sub) => match sub {
-            CodeSub::Read { flow_id } => e::code_read(flow_id.as_deref()),
+            CodeSub::Read { flow_id } => f::flow_get(
+                FlowReadArgs {
+                    flow_id,
+                    ..Default::default()
+                },
+                f::ReadMode::Code,
+            ),
             CodeSub::Write { flow_id, file } => e::code_write(flow_id.as_deref(), &file),
             CodeSub::Edit {
                 flow_id,
@@ -159,7 +155,15 @@ pub fn execute(group: Group) -> Res<CmdOut> {
                 detail,
                 offset,
                 limit,
-            } => f::flow_blocks(flow_id.as_deref(), detail, offset, limit),
+            } => f::flow_get(
+                FlowReadArgs {
+                    flow_id,
+                    offset,
+                    limit,
+                    block_nos: None,
+                },
+                f::ReadMode::Blocks { detail },
+            ),
             VisualSub::Edit { flow_id, file } => f::flow_blocks_set(flow_id.as_deref(), &file),
             VisualSub::Fill { flow_id, fills } => f::flow_fill(flow_id.as_deref(), &fills),
             VisualSub::Toggle { args } => {

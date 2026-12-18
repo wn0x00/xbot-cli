@@ -50,13 +50,12 @@ PowerShell 的 npm 安装可用 `xbot-cli.cmd` 避开 .ps1 对 stderr 的 Native
 
 | 流程命令 | 参数与用途 |
 | --- | --- |
-| `flow list` / `flow get [flow-id]` | 列举流程及按实际类型读取详情；可省略 flow_id 的命令按客户端当前流程处理，需要确定目标时显式传 ID |
+| `flow list` | 列举流程；可省略 flow_id 的命令按客户端当前流程处理，需要确定目标时显式传 ID |
 | `flow create <name>` | `--kind code/visual`，默认 code；指令集 CodeFlow 自动初始化业务/测试/main 及 text(In str)/result(Out str)，普通应用保留客户端默认内容 |
-| `flow source read [flow-id]` | `--offset <起始行>` 从 1 开始，`--limit <行数>` 上限 2000；`--block-nos '10:20,25'` 读取可视化指令编号，不能与 offset/limit 混用 |
+| `flow get [flow-id]` | 自动读取源码或旧版可视化块。`--offset` 从 1 开始，`--limit` 为 1 到 2000。旧版 VisualFlow 分页时可将非空 `next_offset` 直接用于下一次 `--offset`。旧版 VisualFlow 默认返回块详情和 form，可加 `--summary` 只读摘要。新版 VisualFlow 支持 `--block-nos '10:20,25'`，与分页、摘要互斥 |
 | `flow source write [flow-id]` | `--file <UTF-8源码路径>` 整体写入；`--file -` 读 stdin，路径不加 @ |
 | `flow source edit [flow-id]` | `--old <原文或@文件>`、`--new <新文或@文件>`，默认唯一精确替换；只有明确要替换全部匹配才加 `--replace-all` |
-| `flow code read/write/edit [flow-id]` | CodeFlow 专用兼容入口；write 的 --file、edit 的 --old/--new/--replace-all 同上，read 无分页参数 |
-| `flow visual list [flow-id]` | `--detail` 返回块字段/form；`--offset` 从 0 开始、`--limit` 正整数，使用实际 block_id |
+| `flow code write/edit [flow-id]` | CodeFlow 专用兼容入口，写入和编辑参数同上 |
 | `flow visual edit [flow-id]` | `--file <JSON路径或->` 插入/删除块；结构用叶 schema.input_shapes，包含真实 prototype_name/block_id 等字段 |
 | `flow visual fill [flow-id]` | `--fills <JSON或@文件或->` 填块字段/分组字段，读取 fill_errors 后只补失败项 |
 | `flow visual enable <block-id>…` / `flow visual disable <block-id>…` | `--flow <flow-id>` 可选；仅在获准改变相应块状态时使用，不等于公开指令启用开关 |
@@ -73,7 +72,7 @@ xbot-cli app open <app-id> --json
 xbot-cli flow list --expect-app <app-id> --json
 xbot-cli flow get <flow-id> --expect-app <app-id> --json
 xbot-cli flow create <flow-name> --kind code --expect-app <app-id> --json
-xbot-cli flow source read <flow-id> --offset 1 --limit 200 --expect-app <app-id> --json
+xbot-cli flow get <flow-id> --offset 1 --limit 200 --expect-app <app-id> --json
 xbot-cli flow code edit <flow-id> --old '@before.txt' --new '@after.txt' --expect-app <app-id> --dry-run --json
 xbot-cli flow code edit <flow-id> --old '@before.txt' --new '@after.txt' --expect-app <app-id> --json
 ```
@@ -93,18 +92,18 @@ xbot-cli activity publish <activity-id> --log '更新说明' --dry-run --json
 xbot-cli activity versions <activity-id> --json
 ```
 
-| provider | CodeFlow | VisualFlow |
+| 写入方式 | CodeFlow | VisualFlow |
 | --- | --- | --- |
-| legacy | `flow code read/write/edit` 或支持的 source 入口 | `flow visual list/edit/fill/enable/disable`，按真实 block_id 与最新 form 操作 |
-| copilot | `flow source read/write/edit`，code 入口兼容 | 同样走 source；写入客户端支持的 `xbot_visual.*` Flow body |
+| legacy | `flow code write/edit` 或支持的 source 入口 | `flow visual edit/fill/enable/disable`，按真实 block_id 与最新 form 操作 |
+| copilot | `flow source write/edit`，code 入口兼容 | 同样走 source；写入客户端支持的 `xbot_visual.*` Flow body |
 
-copilot source 默认 200 行、上限 2000 行，另受 40 KiB 预算约束，检查 returned_lines/total_lines。offset 从 1 开始；`--block-nos 10:20,25` 指可视化指令编号，最多 100 个，不能和 offset/limit 同用，也不是 legacy block_id。
+copilot source 默认 200 行、上限 2000 行，另受 40 KiB 预算约束，检查 returned_lines/total_lines。offset 从 1 开始；`--block-nos '10:20,25'` 指可视化指令编号，最多 100 个，不能和 offset/limit 同用，也不是 legacy block_id。
 
 copilot VisualFlow 仅提交 body，Studio 提供 main、脚手架及已声明 In；普通 Python 业务放 CodeFlow。精确编辑保留 `_block` 等客户端注解，以编译后已持久化源码为下次基线。写入成功但 ready_to_run/诊断未完成时只补检查，不重复写。
 
 legacy 编辑后回读块与 form；`fill_errors` 只修失败 block_id，不能整批重放已应用修改。具体插入/删除/填字段格式查叶命令 schema，不跨版本猜块结构。
 
-create 会创建真实模块并可能初始化示例参数，记录返回 ID 后再改，不因后续读取失败再次 create。code/source write 是整份替换，edit 默认要求唯一原文；不能用 --replace-all 掩盖多个匹配。visual enable/disable 只在用户授权该状态调整后使用，保留已有分组/名称与指令编码约束。list/get/source read 的分页或截断不是完整源码，先取齐所需范围再写。
+create 会创建真实模块并可能初始化示例参数，记录返回 ID 后再改，不因后续读取失败再次 create。code/source write 是整份替换，edit 默认要求唯一原文；不能用 --replace-all 掩盖多个匹配。visual enable/disable 只在用户授权该状态调整后使用，保留已有分组/名称与指令编码约束。`flow get` 返回内容可能分页或截断，先取齐所需范围再写。
 
 <a id="publishing"></a>
 ## 发布与结果恢复

@@ -29,7 +29,7 @@ description: 诊断和维护已有影刀指令、指令集及调用流程，处�
 | 步骤 | 固定命令与判断 |
 | --- | --- |
 | 1. 定位流程 | 优先用用户提供或 open/current 返回的 flows；缺少目标列表时才 `xbot-cli flow list --expect-app <id> --json`。核对错误位置、原运行 ID、故障版与当前编辑版，不能用后端目录推断版本 |
-| 2. 读取故障 | `xbot-cli flow source read <flow-id> --offset 1 --limit 200 --expect-app <id> --json`；已知故障行号就将 offset 改为附近起始行，只读受影响入口及调用链。截断则续读所需范围，不把省略内容写回。旧版 VisualFlow 按下方分流读取块 |
+| 2. 读取故障 | `xbot-cli flow get <flow-id> --offset 1 --limit 200 --expect-app <id> --json`；已知故障行号就将 offset 改为附近起始行，只读受影响入口及调用链。截断则续读所需范围，不把省略内容写回。CLI 自动选择源码或旧版可视化块 |
 | 3. 最小修复 | 工程外备份受影响源码、参数或块/form 原文；写前回读合并漂移。优先 `xbot-cli flow source edit <flow-id> --old '@before.txt' --new '@after.txt' --expect-app <id> --json` 唯一替换；确需全文写入才 `flow source write <flow-id> --file patched.py --expect-app <id> --json`，且先取得完整原文 |
 | 4. 检查改动 | 回读受影响范围，检查实际 diff 和写入返回的 static_errors；已有本轮有效静态结果就复用，缺结果或后续有改动才 `xbot-cli flow check <flow-id> --expect-app <id> --json`。静态通过不等于业务恢复 |
 | 5. 按需运行 | 需真实验收且动作已获授权时 `xbot-cli flow verify <flow-id> --expect-app <id> --timeout 600 --json`，核对原入口、真实输入消费、Out、独立业务结果及旧调用；纯文案/分组任务不运行业务 |
@@ -66,7 +66,7 @@ description: 诊断和维护已有影刀指令、指令集及调用流程，处�
 | 任务/证据 | 命令与路径 |
 | --- | --- |
 | 参数声明/默认值/说明 | `flow params list <flow-id> --expect-app <id> --json` → 需写时 `flow params set <flow-id> --operations '@params.json' --expect-app <id> --json` → list 回读；新类型才查 types，复杂载荷才查对应 schema，见 [In/Out](../xbot-cli/references/operations.md#parameters) |
-| 旧版 VisualFlow 块 | `flow visual list <flow-id> --detail --expect-app <id> --json` → 按真实 block_id 用 visual fill/edit；现代 VisualFlow 沿用 source。块载荷不套用另一 provider，见[流程操作](../xbot-cli/references/operations.md#flows) |
+| 旧版 VisualFlow 块 | `flow get <flow-id> --expect-app <id> --json` → 按真实 block_id 用 visual fill/edit；现代 VisualFlow 沿用 source。块载荷不套用另一 provider，见[流程操作](../xbot-cli/references/operations.md#flows) |
 | 网页 DOM/XPath/frame/Shadow | 原页面绑定后 `web snapshot` → `web xpath <ref>` 验证原定位及业务身份；按[Web 维护](references/web-repair.md)处理。Electron/WebView 的 DOM 同样适用 |
 | 当前应用元素库 | `selector search '元素名' --details --expect-app <id> --json` 取精确 ID → 绑定原页面后 `web snapshot` 取当前 ref → `selector update <selector-id> <ref> --expect-app <id> --json` → `selector search --id <selector-id> --details --expect-app <id> --json` 回读；CLI 完成截图、保存及 reload，操作期间不额外退出重开，最终仍退出。备份及失败阶段见[元素库流程](../xbot-cli/references/operations.md#selector-library) |
 | 原生窗口/控件/UIA | `win32 list` → 指定目标 `win32 snapshot` → inspect 当前 ref；按[Windows 维护](references/windows-repair.md)限定窗口及遍历范围 |

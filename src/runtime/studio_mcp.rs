@@ -258,7 +258,7 @@ pub fn connection() -> Res<Value> {
 pub(crate) fn unsupported(tool: &str) -> BackendError {
     BackendError::new("MCP_CAPABILITY_UNAVAILABLE", format!("当前 MCP 不提供此接口: {tool}"))
         .with_data(json!({"tool":tool,"applied":false,"status":"not_started"}))
-        .with_hint("6.4 使用 flow source read/write/edit 编辑可视化流程；tool studio list/schema 查看实际工具；兼容说明见 https://github.com/wn0x00/xbot-cli/blob/main/docs/cli-reference.md")
+        .with_hint("使用 flow get 读取流程，6.4 使用 flow source write/edit 编辑可视化流程；tool studio list/schema 查看实际工具；兼容说明见 https://github.com/wn0x00/xbot-cli/blob/main/docs/cli-reference.md")
 }
 
 // ShadowBot's parser accepts quoted strings with backslash/quote escaping and literal newlines.

@@ -5,6 +5,7 @@ use std::any::TypeId;
 use clap::{Arg, Command};
 use serde_json::{json, Value};
 
+use crate::cli::grammar::{FLOW_READ_MAX_LIMIT, FLOW_READ_MAX_OFFSET};
 use crate::runtime::CmdOut;
 use crate::runtime::{BackendError, Res};
 
@@ -236,12 +237,18 @@ pub fn cmd_schema(root: &Command, path: &[String]) -> Res<CmdOut> {
             "account changes, multiple candidates or observed versions modified by a different account stop confirmation; this detects evidence of conflicts, not an atomic server-side lock or version pin"
         ]);
     }
-    if actual.first() == Some(&"win32") {
-        if let Some(args) = data["args"].as_array_mut() {
-            for arg in args {
-                if arg["name"] == "timeout" {
-                    arg["maximum"] = json!(60);
+    if let Some(args) = data["args"].as_array_mut() {
+        for arg in args {
+            match (actual.as_slice(), arg["name"].as_str()) {
+                (["flow", "get"] | ["flow", "source", "read"], Some("offset")) => {
+                    arg["minimum"] = json!(1);
+                    arg["maximum"] = json!(FLOW_READ_MAX_OFFSET);
                 }
+                (["flow", "get"] | ["flow", "source", "read"], Some("limit")) => {
+                    arg["maximum"] = json!(FLOW_READ_MAX_LIMIT);
+                }
+                (["win32", ..], Some("timeout")) => arg["maximum"] = json!(60),
+                _ => {}
             }
         }
     }
@@ -683,7 +690,10 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
         ["web", "goto"] => &["xbot-cli web goto https://example.com/page"],
         ["flow", "check"] => &["xbot-cli flow check main --expect-app <app-id>"],
         ["flow", "wait"] => &["xbot-cli flow wait <run-id> --timeout 600"],
-        ["flow", "code", "read"] => &["xbot-cli flow code read main"],
+        ["flow", "get"] => &[
+            "xbot-cli flow get main --offset 1 --limit 200",
+            "xbot-cli flow get main --block-nos '10:20,25'",
+        ],
         ["flow", "code", "write"] => {
             &["xbot-cli flow code write main --file main.py --expect-app <app-id>"]
         }

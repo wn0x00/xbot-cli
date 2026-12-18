@@ -1145,6 +1145,161 @@ fn native_parameter_updates_keep_omitted_fields_and_report_completed_prefix_on_f
 }
 
 #[test]
+fn flow_get_legacy_blocks_use_one_lookup_and_translate_only_get_offsets() {
+    let server = Server::new(|r| {
+        let result = match r.body["method"].as_str().unwrap() {
+            "tools/list" => json!({"tools":[{"name":"flow.blocks.list"}]}),
+            _ => match r.body["params"]["name"].as_str().unwrap() {
+                "app.list_flows" => flows(),
+                "flow.blocks.list" => {
+                    let args = &r.body["params"]["arguments"];
+                    let offset = args["offset"].as_u64().unwrap_or(0);
+                    // Simulate invalid cursors only for requests beyond the fixture.
+                    if offset >= 39 {
+                        let next = match offset {
+                            39 => json!(offset),
+                            40 => json!(2147483647),
+                            _ => json!("bad"),
+                        };
+                        tool(json!({"blocks":[], "next_offset":next}))
+                    } else {
+                        let end = (offset + args["limit"].as_u64().unwrap_or(20)).min(39);
+                        tool(json!({"blocks": (offset..end).collect::<Vec<_>>(),
+                        "next_offset": (end < 39).then_some(end), "total":39}))
+                    }
+                }
+                other => panic!("unexpected {other}"),
+            },
+        };
+        (200, json!({"jsonrpc":"2.0","id":1,"result":result}), "")
+    });
+    for (args, expected) in [
+        (
+            vec!["get", "main"],
+            json!({"flow_id":"main","detail":"detail"}),
+        ),
+        (
+            vec![
+                "get",
+                "主流程",
+                "--summary",
+                "--offset",
+                "1",
+                "--limit",
+                "3",
+            ],
+            json!({"flow_id":"main","detail":"simple","offset":0,"limit":3}),
+        ),
+        (
+            vec!["get", "main", "--offset", "21"],
+            json!({"flow_id":"main","detail":"detail","offset":20}),
+        ),
+        (
+            vec!["visual", "list", "main", "--offset", "0"],
+            json!({"flow_id":"main","detail":"simple","offset":0}),
+        ),
+        (
+            vec!["visual", "list", "main", "--detail", "--offset", "2"],
+            json!({"flow_id":"main","detail":"detail","offset":2}),
+        ),
+    ] {
+        let start = server.log().len();
+        let mut command = vec!["flow"];
+        command.extend(args);
+        let out = invoke(&server, &command, None);
+        assert!(out.status.success(), "{}", payload(&out));
+        let log = server.log();
+        let calls: Vec<_> = log[start..]
+            .iter()
+            .filter(|r| r.body["method"] == "tools/call")
+            .collect();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].body["params"]["name"], "app.list_flows");
+        assert_eq!(calls[1].body["params"]["name"], "flow.blocks.list");
+        assert_eq!(calls[1].body["params"]["arguments"], expected);
+    }
+    // Replay the legacy 20 + 19 page boundary and feed the returned cursor back verbatim.
+    let first = payload(&invoke(&server, &["flow", "get", "main"], None));
+    assert_eq!(first["data"]["next_offset"], 21);
+    let next = first["data"]["next_offset"].to_string();
+    let last = payload(&invoke(
+        &server,
+        &["flow", "get", "main", "--offset", &next],
+        None,
+    ));
+    assert_eq!(last["data"]["blocks"][0], 20);
+    assert_eq!(last["data"]["blocks"].as_array().unwrap().len(), 19);
+    assert_eq!(last["data"].get("next_offset"), Some(&Value::Null));
+    let old = payload(&invoke(&server, &["flow", "visual", "list", "main"], None));
+    assert_eq!(old["data"]["next_offset"], 20);
+    let one = payload(&invoke(
+        &server,
+        &[
+            "flow",
+            "get",
+            "main",
+            "--summary",
+            "--offset",
+            "5",
+            "--limit",
+            "1",
+        ],
+        None,
+    ));
+    assert_eq!(one["data"]["next_offset"], 6);
+    for offset in ["40", "41", "42"] {
+        let out = invoke(&server, &["flow", "get", "main", "--offset", offset], None);
+        assert_eq!(payload(&out)["error"]["code"], "MCP_BAD_RESPONSE");
+    }
+    let out = invoke(&server, &["flow", "get", "main", "--block-nos", "1"], None);
+    assert_eq!(payload(&out)["error"]["code"], "MCP_CAPABILITY_UNAVAILABLE");
+}
+
+#[test]
+fn flow_get_modern_reads_source_without_changing_legacy_code_defaults() {
+    let server = Server::modern(|a| match a["command"].as_str().unwrap() {
+        "xbot-bash flow list" => tool(json!({"flows":[
+            {"flow_id":"code","flow_kind":"code"},{"flow_id":"main","flow_kind":"visual"}
+        ]})),
+        command => tool(json!({"content":command})),
+    });
+    for (args, expected) in [
+        (vec!["get", "main"], r#"xbot-bash flow read --flow "main""#),
+        (
+            vec!["get", "main", "--block-nos", "10:20,25"],
+            r#"xbot-bash flow read --flow "main" --block-nos "10:20,25""#,
+        ),
+        (
+            vec!["read", "code", "--offset", "2", "--limit", "3"],
+            r#"xbot-bash flow read --flow "code" --offset "2" --limit "3""#,
+        ),
+        (
+            vec!["code", "read", "code"],
+            r#"xbot-bash flow read --flow "code" --limit 2000"#,
+        ),
+    ] {
+        let mut command = vec!["flow"];
+        command.extend(args);
+        let out = invoke(&server, &command, None);
+        assert_eq!(payload(&out)["data"]["content"], expected);
+    }
+    for (args, error) in [
+        (vec!["flow", "get", "main", "--summary"], "BAD_INPUT"),
+        (vec!["flow", "get", "code", "--block-nos", "1"], "BAD_INPUT"),
+        (vec!["flow", "code", "read", "main"], "FLOW_KIND_MISMATCH"),
+        (
+            vec!["flow", "visual", "list", "main"],
+            "MCP_CAPABILITY_UNAVAILABLE",
+        ),
+    ] {
+        assert_eq!(
+            payload(&invoke(&server, &args, None))["error"]["code"],
+            error
+        );
+    }
+}
+
+#[test]
 fn legacy_source_commands_keep_codeflow_transport_and_reject_visual_source() {
     let server = Server::new(|r| {
         let result = match r.body["method"].as_str().unwrap() {
@@ -1167,6 +1322,15 @@ fn legacy_source_commands_keep_codeflow_transport_and_reject_visual_source() {
     });
     assert!(invoke(
         &server,
+        &["flow", "get", "code", "--offset", "2", "--limit", "3"],
+        None
+    )
+    .status
+    .success());
+    let invalid = invoke(&server, &["flow", "get", "code", "--summary"], None);
+    assert_eq!(payload(&invalid)["error"]["code"], "BAD_INPUT");
+    assert!(invoke(
+        &server,
         &["flow", "source", "read", "code", "--offset", "2", "--limit", "3"],
         None
     )
@@ -1181,7 +1345,7 @@ fn legacy_source_commands_keep_codeflow_transport_and_reject_visual_source() {
             .iter()
             .filter(|r| r.body["params"]["name"] == "codeflow.read")
             .count(),
-        1
+        2
     );
 }
 

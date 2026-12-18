@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::cli::grammar::{FlowReadArgs, FLOW_READ_MAX_OFFSET};
 use crate::cli::input;
 use crate::runtime::CmdOut;
 use crate::runtime::{self, BackendError, Res};
@@ -89,7 +90,7 @@ pub fn flow_new(name: &str, kind: &str) -> Res<CmdOut> {
         return Ok((
             progress,
             vec![
-                format!("xbot-cli flow code read {fid}   # 按实际业务维护初始源码"),
+                format!("xbot-cli flow get {fid}   # 按实际业务维护初始源码"),
                 format!("xbot-cli flow params list {fid}   # 按实际契约维护参数"),
             ],
         ));
@@ -97,9 +98,7 @@ pub fn flow_new(name: &str, kind: &str) -> Res<CmdOut> {
     let nxt = if kind == "code" {
         vec![format!("xbot-cli flow code write {fid} --file main.py")]
     } else {
-        vec![format!(
-            "xbot-cli flow source read {fid}   # 6.4 源码入口；6.3 使用 flow visual list"
-        )]
+        vec![format!("xbot-cli flow get {fid}")]
     };
     Ok((json!({"created": r, "flow_id": fid}), nxt))
 }
@@ -139,59 +138,83 @@ fn initialization_error(error: BackendError, stage: &str, progress: &Value) -> B
     .with_hint("使用返回的 flow_id 回读源码与参数，仅补齐未完成项；不要重复 flow create")
 }
 
-pub fn flow_get(flow_id: Option<&str>) -> Res<CmdOut> {
-    let flow_id = runtime::resolve_flow_id(flow_id, None)?;
-    if crate::runtime::studio_mcp::is_copilot()? {
-        return Ok((
-            runtime::mcp("flow.source.read", json!({"flow_id":flow_id}), 130)?,
-            vec![],
-        ));
-    }
-    let info = runtime::mcp("app.list_flows", json!({}), 130)?;
-    let kind = info.get("flows").and_then(Value::as_array).and_then(|fs| {
-        fs.iter().find_map(|f| {
-            let matches = f.get("flow_id").and_then(Value::as_str) == Some(flow_id.as_str())
-                || f.get("flow_name").and_then(Value::as_str) == Some(flow_id.as_str());
-            if matches {
-                f.get("flow_kind")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-            } else {
-                None
-            }
-        })
-    });
-    if kind.as_deref() == Some("visual") {
-        return Ok((
-            runtime::mcp(
-                "flow.blocks.list",
-                json!({"flow_id": flow_id, "detail": "detail"}),
-                130,
-            )?,
-            vec![],
-        ));
-    }
-    Ok((
-        runtime::mcp("codeflow.read", json!({"flow_id": flow_id}), 130)?,
-        vec![],
-    ))
+// 仅旧命令限制读取类型，并保留各自的默认值和分页起点。
+pub(crate) enum ReadMode {
+    Auto { summary: bool },
+    Source,
+    Code,
+    Blocks { detail: bool },
 }
 
-pub fn flow_blocks(
-    flow_id: Option<&str>,
-    detail: bool,
-    offset: Option<i64>,
-    limit: Option<i64>,
-) -> Res<CmdOut> {
-    let flow_id = runtime::resolve_flow_id(flow_id, Some("visual"))?;
-    let mut args = json!({"flow_id": flow_id, "detail": if detail { "detail" } else { "simple" }});
-    if let Some(o) = offset {
-        args["offset"] = json!(o);
+pub(crate) fn flow_get(read: FlowReadArgs, mode: ReadMode) -> Res<CmdOut> {
+    if let Some(numbers) = &read.block_nos {
+        super::flow_source::validate_block_nos(numbers)?;
     }
-    if let Some(l) = limit {
-        args["limit"] = json!(l);
+    let modern = runtime::studio_mcp::is_copilot()?;
+    if !modern && read.block_nos.is_some() {
+        return Err(runtime::studio_mcp::unsupported(
+            "flow get --block-nos (requires 6.4)",
+        ));
     }
-    Ok((runtime::mcp("flow.blocks.list", args, 130)?, vec![]))
+    let expected = match mode {
+        ReadMode::Code => Some("code"),
+        ReadMode::Source if !modern => Some("code"),
+        ReadMode::Blocks { .. } => Some("visual"),
+        _ => None,
+    };
+    let (id, kind) = runtime::resolve_flow(read.flow_id.as_deref(), expected)?;
+    let visual = kind.as_deref() == Some("visual");
+    let mut args = json!({"flow_id": id});
+    let mut offset = read.offset;
+    let tool = match mode {
+        ReadMode::Blocks { detail } => {
+            args["detail"] = json!(if detail { "detail" } else { "simple" });
+            "flow.blocks.list"
+        }
+        ReadMode::Auto { summary } if !modern && visual => {
+            args["detail"] = json!(if summary { "simple" } else { "detail" });
+            // flow get 从 1 开始，旧版块接口从 0 开始。
+            offset = offset.map(|n| n - 1);
+            "flow.blocks.list"
+        }
+        ReadMode::Auto { summary: true } => {
+            return Err(BackendError::new(
+                "BAD_INPUT",
+                "--summary 仅适用于旧版 VisualFlow",
+            ));
+        }
+        ReadMode::Auto { .. } if read.block_nos.is_some() && !visual => {
+            return Err(BackendError::new(
+                "BAD_INPUT",
+                "--block-nos 仅适用于新版 VisualFlow",
+            ));
+        }
+        ReadMode::Code => "codeflow.read",
+        _ => "flow.source.read",
+    };
+    if let Some(n) = offset {
+        args["offset"] = json!(n);
+    }
+    if let Some(n) = read.limit {
+        args["limit"] = json!(n);
+    }
+    if let Some(numbers) = read.block_nos {
+        args["block_nos"] = json!(numbers);
+    }
+    let mut result = runtime::mcp(tool, args, 130)?;
+    // 旧块接口的下一页也从 0 计数。仅转换 flow get，兼容命令保留原始响应。
+    if matches!(mode, ReadMode::Auto { .. }) && tool == "flow.blocks.list" {
+        if let Some(cursor) = result.get_mut("next_offset").filter(|v| !v.is_null()) {
+            let next = cursor
+                .as_i64()
+                .filter(|&n| n > offset.unwrap_or(0) && n < FLOW_READ_MAX_OFFSET)
+                .ok_or_else(|| {
+                    BackendError::new("MCP_BAD_RESPONSE", "旧版块接口的 next_offset 无效或未前进")
+                })?;
+            *cursor = json!(next + 1);
+        }
+    }
+    Ok((result, vec![]))
 }
 
 pub fn flow_toggle(flow_id: Option<&str>, op: &str, block_ids: &[String]) -> Res<CmdOut> {

@@ -141,12 +141,12 @@ xbot-cli flow get main --expect-app <app-id> --json
 
 # 新建与编辑 CodeFlow
 xbot-cli flow create hello --kind code --expect-app <app-id> --json
-xbot-cli flow code read hello --expect-app <app-id> --json
+xbot-cli flow get hello --expect-app <app-id> --json
 xbot-cli flow code write hello --file hello.py --expect-app <app-id> --json
 xbot-cli flow code edit hello --old '@before.txt' --new '@after.txt' --expect-app <app-id> --json
 
 # 6.4 读写 VisualFlow / CodeFlow 统一源码入口
-xbot-cli flow source read report --offset 1 --limit 200 --expect-app <app-id> --json
+xbot-cli flow get report --offset 1 --limit 200 --expect-app <app-id> --json
 xbot-cli flow source edit report --old '@before.txt' --new '@after.txt' --expect-app <app-id> --json
 
 # 静态检查（不运行）与真实运行验证
@@ -157,6 +157,8 @@ xbot-cli flow verify hello --timeout 600 --expect-app <app-id> --json
 xbot-cli flow wait <run-id> --timeout 600 --expect-app <app-id> --json
 xbot-cli flow logs <run-id> --expect-app <app-id> --json
 ```
+
+`flow get` 自动选择源码或旧版可视化块。`--offset` 从 1 开始，`--limit` 为 1 到 2000。旧版 VisualFlow 分页时可将非空 `next_offset` 直接用于下一次 `--offset`。旧版 VisualFlow 默认返回完整块，可加 `--summary` 查看摘要。新版 VisualFlow 可用 `--block-nos '10:20,25'` 指定指令编号，不能与分页或摘要混用。
 
 当前工程为指令集时，`flow create <name> --kind code` 自动写入含使用提醒的 `business_function`、`test_business_function` 和 `main(args)`，并声明 `text`（In str，默认空字符串）和 `result`（Out str）。开发测试在非扩展环境执行示例并以 `exit()` 结束，正式扩展环境跳过测试、读取流程参数并写回同一个 args。创建不会运行测试或业务；用返回的 `flow_id` 回读后按实际业务修改源码、参数和面板。普通应用及 VisualFlow 保留客户端默认内容，已有模块不会被套用模板。
 

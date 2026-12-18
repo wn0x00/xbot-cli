@@ -117,7 +117,7 @@ fn bare_groups_print_bounded_text_help_even_when_piped() {
         (vec!["tool", "studio"], "call"),
         (vec!["web"], "fill"),
         (vec!["browser"], "fill"),
-        (vec!["code"], "read"),
+        (vec!["code"], "write"),
         (vec!["visual"], "enable"),
     ] {
         let body = stdout(&invoke(&args));
@@ -127,6 +127,104 @@ fn bare_groups_print_bounded_text_help_even_when_piped() {
         assert!(body.lines().count() < 50, "args={args:?}: {body}");
         assert!(serde_json::from_str::<Value>(&body).is_err());
         assert!(!body.contains("input_shapes"));
+    }
+}
+
+#[test]
+fn flow_get_exposes_read_options_and_hides_compatibility_commands() {
+    let body = stdout(&invoke(&["flow", "get", "--help"]));
+    for flag in ["--offset", "--limit", "--block-nos", "--summary"] {
+        assert!(body.contains(flag), "{body}");
+    }
+    for (group, hidden) in [("code", "read"), ("visual", "list"), ("source", "read")] {
+        for args in [vec!["schema", "flow", group], vec!["flow", group, "--json"]] {
+            let result = json_success(&invoke(&args));
+            let commands = result["data"]["commands"].as_array().unwrap();
+            assert!(!commands.iter().any(|c| c["name"] == hidden));
+            assert!(commands.iter().any(|c| c["name"] == "edit"));
+        }
+    }
+    for flags in [
+        vec!["--offset", "0"],
+        vec!["--offset", "2147483648"],
+        vec!["--limit", "0"],
+        vec!["--limit", "2001"],
+        vec!["--block-nos", "1", "--summary"],
+        vec!["--block-nos", "1", "--limit", "1"],
+        vec!["--block-nos", "1", "--offset", "1"],
+    ] {
+        let mut args = vec!["flow", "get", "main", "--json"];
+        args.extend(flags);
+        json_error(&args);
+    }
+}
+
+#[test]
+fn flow_read_schema_matches_paging_and_quotes_powershell_selections() {
+    for path in [
+        vec!["schema", "flow", "get"],
+        vec!["schema", "flow", "read"],
+        vec!["schema", "flow", "source", "read"],
+        vec!["schema", "flow", "visual", "list"],
+    ] {
+        let data = &json_success(&invoke(&path))["data"];
+        let args = data["args"].as_array().unwrap();
+        let arg = |name: &str| args.iter().find(|a| a["name"] == name).unwrap();
+        if data["name"] == "flow visual list" {
+            assert_eq!(arg("offset")["minimum"], 0);
+            assert!(arg("limit")["maximum"].is_null());
+            continue;
+        }
+        assert_eq!(arg("offset")["minimum"], 1);
+        assert_eq!(arg("offset")["maximum"], 2147483647);
+        assert_eq!(arg("limit")["minimum"], 1);
+        assert_eq!(arg("limit")["maximum"], 2000);
+        if data["name"] == "flow get" {
+            assert!(data["examples"]
+                .to_string()
+                .contains("--block-nos '10:20,25'"));
+        }
+    }
+}
+
+#[test]
+fn typos_recommend_flow_get_without_redirecting_other_commands() {
+    for args in [
+        vec!["flow", "source", "rea", "--json"],
+        vec!["flow", "code", "rea", "--json"],
+        vec!["flow", "visual", "lis", "--json"],
+        vec!["--json", "code", "rea"],
+        vec!["--json", "visual", "lis"],
+        vec!["flow", "source", "--offset", "1", "read", "--json"],
+        vec!["flow", "visual", "--limit", "1", "list", "--json"],
+    ] {
+        let result = json_error(&args);
+        assert_eq!(
+            result["data"]["suggestions"],
+            serde_json::json!(["flow get"])
+        );
+        assert_eq!(result["data"]["help_command"], "xbot-cli flow get --help");
+        assert!(result["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("flow get"));
+    }
+    for (typo, expected) in [
+        ("edi", vec!["edit"]),
+        ("dit", vec!["flow get", "edit"]),
+        ("lit", vec!["edit", "flow get"]),
+        ("fit", vec!["flow get", "edit", "fill"]),
+    ] {
+        let result = json_error(&["flow", "visual", typo, "--json"]);
+        assert_eq!(result["data"]["suggestions"], serde_json::json!(expected));
+        assert_eq!(
+            result["data"]["help_command"],
+            "xbot-cli flow visual --help"
+        );
+        assert!(!result["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("'list'"));
     }
 }
 
