@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.13.1](https://github.com/wn0x00/xbot-cli/compare/v0.13.0...v0.13.1) (2026-12-18)
+
+- 统一使用 `flow get` 读取流程，自动识别客户端协议和流程类型，支持 CodeFlow、新版 VisualFlow 源码及旧版 VisualFlow 块；减少重复的流程列表查询。
+- 新增 `--offset`、`--limit`、`--block-nos` 和 `--summary`，支持分页读取、按新版可视化指令编号读取，以及旧版可视化流程块摘要；完善参数范围、互斥校验和 PowerShell 编号参数示例。
+- 隐藏 `flow source read`、`flow code read` 和 `flow visual list` 历史读取入口，继续保留兼容调用，并将相关拼写纠错提示引导至 `flow get`；同步帮助、schema、操作手册及 Skills。
+- 更新锁定依赖 `rustls-webpki` 至 0.103.16、`serde_json` 至 1.0.157，修复依赖审计报告的证书校验及 JSON 解析漏洞。
+- **兼容性调整：** `flow get` 的分页位置统一从 1 开始，旧版 VisualFlow 返回的数值型 `next_offset` 同步转换，并拒绝未前进或无效的游标；历史读取命令保持原有分页规则。
+
 ## [0.13.0](https://github.com/wn0x00/xbot-cli/compare/v0.12.16...v0.13.0) (2026-12-11)
 
 - 修复 `app publish` / `activity publish` 的上线确认：以版本 `Publish` 状态、`isOnlineVersion=true` 和指定更新日志共同判定成功，支持同一版本 ID 从 `Development` 晋升；仅上传开发版不再误报上线成功，历史在线版本也不能确认本次发布。
