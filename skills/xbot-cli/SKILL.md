@@ -72,4 +72,4 @@ xbot-cli app open <app-id> --json
 
 三份 Skill 同级安装，名称固定为 xbot-cli、xbot-activity-dev、xbot-activity-fix；工作区路径为 `<调用目录>/.agents/skills/`，`--global` 为 `~/.agents/skills/`。源码位于仓库 skills/，无需依赖仓库才能使用已安装内容；配套缺失仍可用现场帮助完成独立查询，写入前补可靠契约。
 
-Skills 仅保存规范和操作流程，不安装代码模板或可执行辅助脚本；根目录 openai.yaml 保存用途注释与元数据。CLI 内置实际操作及指令模块初始化，完整调用对照见 [flow-mapping 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/xbot-visual-to-xbot.md)。在线文档可能领先已安装版本，命令仍以当前 CLI help/schema 为准；install 读取当前可执行文件中的版本，不实时读取 GitHub。
+Skills 仅保存规范和操作流程，不安装代码模板或可执行辅助脚本。根目录 openai.yaml 保存用途注释与元数据。CLI 内置实际操作及指令模块初始化，完整调用对照见 [flow-mapping 文档](https://github.com/wn0x00/xbot-cli/blob/main/docs/xbot-visual-to-xbot.md)。在线文档可能领先已安装版本，命令仍以当前 CLI help/schema 为准。安装 Skill 时，npm 版读取包内的 `skills/` 目录，单文件 EXE 使用构建时内置的副本，均无需访问 GitHub。

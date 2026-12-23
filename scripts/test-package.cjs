@@ -1,20 +1,27 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { mkdirSync, mkdtempSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
+const { copyFileSync, mkdirSync, mkdtempSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
 const { join, resolve, relative } = require('node:path');
 const { tmpdir } = require('node:os');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { root, manifest, run, npm } = require('./common.cjs');
 
-run(process.execPath, [join(__dirname, 'build.cjs')]);
+function skillFiles(directory, prefix = '') {
+  return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+    return entry.isDirectory() ? skillFiles(join(directory, entry.name), path) : [path];
+  }).sort();
+}
+
 const dist = join(root, 'dist');
 mkdirSync(dist, { recursive: true });
-const packed = JSON.parse(npm(['pack', '--ignore-scripts', '--json', '--pack-destination', dist], {
+const packed = JSON.parse(npm(['pack', '--json', '--pack-destination', dist], {
   encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 }).stdout)[0];
-const expected = ['LICENSE', 'README.md', 'bin/xbot-cli.cjs', 'native/win32-x64/xbot-cli.exe', 'package.json', 'scripts/preinstall.cjs'].sort();
+const expected = ['LICENSE', 'README.md', 'bin/xbot-cli.cjs', 'native/win32-x64/xbot-cli.exe',
+  'package.json', 'scripts/preinstall.cjs', ...skillFiles(join(root, 'skills'), 'skills')].sort();
 assert.deepEqual(packed.files.map(file => file.path).sort(), expected, 'Unexpected npm package content');
 const tarball = join(dist, packed.filename);
 const scratch = mkdtempSync(join(tmpdir(), 'xbot-cli package test '));
@@ -27,7 +34,8 @@ writeFileSync(join(prefix, 'xbot.cmd'), '@echo off\r\nrem legacy shim for @guanz
 try {
   // Exercise the real preinstall lifecycle inside this isolated npm prefix.
   npm(['install', '--global', '--prefix', prefix, '--offline', '--no-audit', '--no-fund', tarball]);
-  const launcher = join(prefix, 'node_modules', ...manifest.name.split('/'), 'bin', 'xbot-cli.cjs');
+  const packageRoot = join(prefix, 'node_modules', ...manifest.name.split('/'));
+  const launcher = join(packageRoot, 'bin', 'xbot-cli.cjs');
   assert.ok(!existsSync(join(prefix, 'xbot.cmd')), '0.8.2 起不再创建 xbot shim');
   for (const command of ['xbot-cli']) {
     const shim = join(prefix, `${command}.cmd`);
@@ -94,7 +102,7 @@ try {
   function invoke(args, input) {
     const result = spawnSync(process.execPath, [launcher, ...args], {
       cwd: workdir, input, encoding: 'utf8', shell: false,
-      env: { ...process.env, XBOT_SHELL_CLI: join(scratch, 'missing-backend.exe') },
+      env: { ...process.env, USERPROFILE: join(scratch, 'home'), XBOT_SHELL_CLI: join(scratch, 'missing-backend.exe') },
     });
     assert.ifError(result.error);
     return result;
@@ -153,12 +161,6 @@ try {
   assert.equal(skill.status, 0, skill.stderr);
   const skillRoot = join(workdir, '.agents', 'skills', 'xbot-cli');
   const sourceSkillRoot = join(root, 'skills', 'xbot-cli');
-  function skillFiles(directory, prefix = '') {
-    return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
-      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-      return entry.isDirectory() ? skillFiles(join(directory, entry.name), path) : [path];
-    }).sort();
-  }
   const expectedSkillFiles = skillFiles(sourceSkillRoot);
   assert.deepEqual(skillFiles(skillRoot), expectedSkillFiles);
   assert.deepEqual(JSON.parse(skill.stdout).data.files.map(path =>
@@ -182,6 +184,40 @@ try {
         `Installed ${bundled.name} resource differs: ${file}`);
     }
   }
+  // Change only the isolated npm assets. Both destinations must pick them up.
+  const resources = join(packageRoot, 'skills', 'xbot-cli');
+  const prompt = readFileSync(join(resources, 'SKILL.md'), 'utf8') + '\n测试提示词\n';
+  const extra = 'references/new-guide.md';
+  writeFileSync(join(resources, 'SKILL.md'), prompt);
+  writeFileSync(join(resources, extra), '新增参考文档');
+  for (const global of [false, true]) {
+    const update = invoke(['install', '--skills', '--json', ...(global ? ['--global'] : [])]);
+    assert.equal(update.status, 0, update.stderr);
+    const target = global ? join(scratch, 'home', '.agents', 'skills', 'xbot-cli') : skillRoot;
+    assert.equal(readFileSync(join(target, 'SKILL.md'), 'utf8'), prompt);
+    assert.equal(readFileSync(join(target, extra), 'utf8'), '新增参考文档');
+    assert.deepEqual(JSON.parse(update.stdout).data.files.map(file =>
+      relative(target, file).replaceAll('\\', '/')).sort(), [...expectedSkillFiles, extra].sort());
+  }
+
+  // An incomplete package must not silently install stale embedded instructions.
+  writeFileSync(join(resources, 'SKILL.md'), 'must not be installed');
+  rmSync(join(packageRoot, 'skills', 'xbot-activity-fix', 'openai.yaml'));
+  const broken = invoke(['install', '--skills', '--json']);
+  assert.notEqual(broken.status, 0);
+  assert.equal(JSON.parse(broken.stderr).error.code, 'FILE_READ');
+  assert.equal(readFileSync(join(skillRoot, 'SKILL.md'), 'utf8'), prompt);
+
+  // An EXE copied out of the npm directory still works without Node or local assets.
+  const standalone = join(scratch, 'xbot-cli.exe');
+  copyFileSync(join(packageRoot, 'native', 'win32-x64', 'xbot-cli.exe'), standalone);
+  const offline = run(standalone, ['install', '--skills', '--json'], {
+    cwd: scratch, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  assert.deepEqual(JSON.parse(offline.stdout).data.skills.map(skill => skill.name), bundledSkills.map(skill => skill.name));
+  const offlineRoot = join(scratch, '.agents', 'skills', 'xbot-cli');
+  assert.ok(readFileSync(join(offlineRoot, 'SKILL.md'), 'utf8').includes('name: xbot-cli'));
+  assert.ok(!existsSync(join(offlineRoot, extra)));
   const nativeSchema = invoke(['schema', 'win32', 'snapshot']);
   assert.equal(nativeSchema.status, 0, nativeSchema.stderr);
   const nativeContract = JSON.parse(nativeSchema.stdout).data;

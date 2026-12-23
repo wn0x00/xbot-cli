@@ -48,6 +48,7 @@ xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动�
 | `xbot-activity-dev` | 新建影刀指令 / 指令集、规划 In/Out 参数、配置中文面板与验收 |
 | `xbot-activity-fix` | 排查已有指令故障、修复失效定位器、维护文案及经授权的名称 / 开关 / 分组 |
 
+- npm 版从包内的 `skills/` 目录读取文件，单独分发的 EXE 使用构建时内置的副本。两种方式都支持离线安装。更新 CLI 后，在需要更新的项目或用户目录重新执行安装命令。
 - 重新运行会强制覆盖已安装的内置 Skill 目录（同时清理旧版残留文件，无需额外传 `--yes`）。
 - 检测到旧版 `xbot-app-dev` / `xbot-development-standards` / `xbot-cli-doc` 目录时，会自动整目录备份到 `.agents/skill-backups/` 后再安装。
 - Skills 仅安装规范、操作流程及根目录元数据，不安装代码模板或可执行辅助脚本。指令入口和流程参数由 CLI 在创建指令 CodeFlow 时自动初始化；元数据由 Agent 按规程核对，元素库使用 selector。完整调用对照见 [影刀公共 Flow 指令 → xbot Python 调用对应清单](xbot-visual-to-xbot.md)。

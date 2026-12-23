@@ -1,6 +1,7 @@
 'use strict';
 
-const { copyFileSync, mkdirSync } = require('node:fs');
+const { createHash } = require('node:crypto');
+const { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { homedir } = require('node:os');
 const { root, target, nativePath, run, checkVersions } = require('./common.cjs');
@@ -9,6 +10,30 @@ if (process.platform !== 'win32' || process.arch !== 'x64') {
   throw new Error('Build the npm package on Windows x64 with the MSVC Rust toolchain.');
 }
 checkVersions();
+
+// npm ships skills/ directly. Only an explicit full build needs to refresh
+// the offline copy embedded in a standalone executable.
+const stamp = join(root, 'target', 'npm-native.sha256');
+function nativeFingerprint() {
+  const hash = createHash('sha256');
+  const sources = readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => join(entry.parentPath, entry.name).slice(root.length + 1)).sort();
+  for (const file of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml',
+    'build.rs', 'scripts/build.cjs', 'scripts/common.cjs', 'docs/platform-api-reference.json', ...sources]) {
+    const data = readFileSync(join(root, file));
+    hash.update(`${file}\0${data.length}\0`).update(data);
+  }
+  return hash.update(readFileSync(nativePath)).digest('hex');
+}
+
+if (process.env.npm_lifecycle_event === 'prepack' && existsSync(nativePath) &&
+    existsSync(stamp) && readFileSync(stamp, 'utf8') === nativeFingerprint()) {
+  require('./check-package.cjs');
+  console.log('Reusing verified native executable for npm pack');
+  return;
+}
+
 // Use deterministic release flags and avoid embedding the maintainer's local paths
 // in dependency panic messages. Encoded flags preserve paths containing spaces.
 const flags = [
@@ -26,4 +51,6 @@ const metadata = JSON.parse(run('cargo', ['metadata', '--no-deps', '--format-ver
 mkdirSync(dirname(nativePath), { recursive: true });
 copyFileSync(join(metadata.target_directory, target, 'release', 'xbot-cli.exe'), nativePath);
 require('./check-package.cjs');
+mkdirSync(dirname(stamp), { recursive: true });
+writeFileSync(stamp, nativeFingerprint());
 console.log(`Built ${target} npm executable relative to ${root}`);
