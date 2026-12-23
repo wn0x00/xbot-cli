@@ -4,7 +4,7 @@
 
 ## 操作入口
 
-使用 `win32 list/snapshot/inspect` 观察窗口及控件；需要操作时读取对应叶命令 help/schema，使用当前 snapshot_id/ref。窗口截图用 `win32 screenshot --hwnd/--pid --output`，不依赖 UIA，也不自动激活或还原窗口。完整用法见 [Windows 操作](../../xbot-cli/references/operations.md#windows)。
+使用 `win32 list/snapshot/inspect` 观察窗口及控件，操作使用当前 snapshot_id/ref；只有用法不明、载荷未知或现场不支持时查对应叶命令 help/schema，不逐动作重复发现。窗口截图用 `win32 screenshot --hwnd/--pid --output`，不依赖 UIA，也不自动激活或还原窗口。完整用法见 [Windows 操作](../../xbot-cli/references/operations.md#windows)。
 
 原调用使用影刀 SDK 或其他 UIA provider 时，核对该对象的真实接口和格式；CLI snapshot、sky.window2 与 uiautomation 不能互换。
 

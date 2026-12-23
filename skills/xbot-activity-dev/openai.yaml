@@ -2,5 +2,5 @@
 # Codex 标准读取路径为 agents/openai.yaml；此处保留配置内容，不保证自动加载。
 interface:
   display_name: "影刀指令开发规范"
-  short_description: "新建或扩展影刀指令，保护已有编码与配置，完成参数、文案和业务验收"
-  default_prompt: "使用 $xbot-activity-dev 开发这项影刀指令，保持已有编码和未授权配置不变，逐项完善描述、参数 label/说明及动作描述并验证。"
+  short_description: "直接进入目标，统一入口校验，完成参数、中文面板与业务验收"
+  default_prompt: "使用 $xbot-activity-dev 开发这项影刀指令，已知目标直接进入，只读当前步骤参考。按入口 schema 与异常规范实现，保护已有编码及未授权配置，按批次完成面板、正式入口验收和最终退出。"
