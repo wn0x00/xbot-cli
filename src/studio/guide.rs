@@ -254,6 +254,10 @@ fn activity_dev_files() -> Vec<(&'static str, &'static str)> {
             include_str!("../../skills/xbot-activity-dev/openai.yaml"),
         ),
         (
+            "references/code-contract.md",
+            include_str!("../../skills/xbot-activity-dev/references/code-contract.md"),
+        ),
+        (
             "references/metadata.md",
             include_str!("../../skills/xbot-activity-dev/references/metadata.md"),
         ),
