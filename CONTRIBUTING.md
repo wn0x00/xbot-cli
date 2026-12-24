@@ -30,6 +30,8 @@ Conventional Commits 用于评审和整理变更记录，不自动计算或发�
 
 单独分发 EXE 前需运行 `npm run build` 刷新内置副本。正式发版仍按统一版本号构建并验证 npm 包和独立 EXE。
 
+完整的用户更新、贡献者修改、维护者发版与回退流程见 [Skills 更新流程](docs/skills-updating.md)。
+
 ## 开发与验证
 
 环境为 Windows x64、Node.js 22+、仓库 `rust-toolchain.toml` 固定的 Rust 工具链和 MSVC 构建工具。Skill 用途分析回归还需要 Python 3.8+，默认调用 `python`，可用 `XBOT_TEST_PYTHON` 指定测试解释器。在仓库根目录运行：

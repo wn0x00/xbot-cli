@@ -7,7 +7,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/wn0x00/xbot-cli?label=release)](https://github.com/wn0x00/xbot-cli/releases/latest)
 [![许可证](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[在线文档](https://wn0x00.github.io/xbot-cli/) · [CLI 使用手册](docs/cli-reference.md) · [Issues](https://github.com/wn0x00/xbot-cli/issues) · [发布说明](docs/releasing.md)
+[在线文档](https://wn0x00.github.io/xbot-cli/) · [CLI 使用手册](docs/cli-reference.md) · [Skills 更新流程](docs/skills-updating.md) · [Issues](https://github.com/wn0x00/xbot-cli/issues) · [发布说明](docs/releasing.md)
 
 **给 AI Agent 使用**（点击右上角复制，直接发给 Codex / Claude Code / Cursor 等任意 Agent）：
 
@@ -41,6 +41,8 @@ xbot-cli install --skills --json      # 为当前项目安装内置 Skill（加 
 xbot-cli update                       # 升级到最新版本（--check 只检查不升级）
 npx --yes --package '@guanzhu.me/xbot-cli' xbot-cli --help
 ```
+
+CLI 升级后，需在各目标项目重新执行 `xbot-cli install --skills --json`；使用用户级 Skill 时加 `--global`。安装会覆盖三份同名目录，先备份自定义内容。贡献者修改、验证、发版与回退步骤见 [Skills 更新流程](docs/skills-updating.md)。
 
 ## 快速上手
 
