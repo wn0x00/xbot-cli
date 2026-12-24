@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.14.0](https://github.com/wn0x00/xbot-cli/compare/v0.13.2...v0.14.0) (2026-12-24)
+
+- 三份 Skill 改为随 npm 包分发独立 Markdown/YAML 文件，安装时优先读取包内 `skills/`，新增参考文档无需维护 Rust 硬编码文件列表；保留独立 EXE 的离线内置副本。感谢 @yougeqiu 的贡献（#75）。
+- npm 打包可复用构建输入及校验值匹配的同版本 EXE，减少纯 Skill 文案迭代的重复编译；正式发版仍完整构建，刷新 Windows ZIP 中程序的内置 Skill。
+- 增加包内资源、工作区/用户级安装、损坏资源拒绝及独立 EXE 离线安装验收；npm 包的 `skills/` 缺失或损坏时明确报错，不静默安装旧副本。
+- 新增 [Skills 更新流程](docs/skills-updating.md)，说明用户升级、源码修改、验证、统一发版与回退，并加入 README 和在线文档导航。**用户需在升级 CLI 后，重新执行 `xbot-cli install --skills --json`；使用用户级 Skill 时加 `--global`，更新前备份自定义内容。**
+- 更新 Pages 上传 Action 至 5.0.1，保持固定提交引用（#72）。
+
 ## [0.13.2](https://github.com/wn0x00/xbot-cli/compare/v0.13.1...v0.13.2) (2026-12-23)
 
 - 精简开发、维护与 CLI 三份 Skill 的任务入口，已知目标直接进入，按当前步骤加载参考；仅在用法、载荷未知或现场不支持时查询叶命令帮助，保留 `flow get` 统一读取入口。

@@ -749,6 +749,14 @@ function buildNavItems() {
     },
     {
       group: '版本与维护',
+      slug: 'skills-updating',
+      title: 'Skills 更新流程',
+      desc: '用户更新、贡献者修改、维护者发版及回退步骤',
+      source: 'docs/skills-updating.md',
+      type: 'markdown',
+    },
+    {
+      group: '版本与维护',
       slug: 'releasing',
       title: '发布与验包指南',
       desc: '日常发版步骤、OIDC Trusted Publishing 与本地验包说明',
