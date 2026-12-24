@@ -403,7 +403,7 @@ execute_cell 需要客户端绑定的工作区/探索会话，列出不等于可
 | `python package list` | 读取当前工程可用包；共享 `--verbosity 1`（0–4）、`--timeout 390` |
 | `python package install <包>…` | 1–50 个包名或 NAME==VERSION；`--index-url <HTTP(S)索引>` 可选，共享 verbosity/timeout，自动更新工程依赖 |
 | `python package uninstall <包名>…` | 1–50 个包名，不传版本，共享 verbosity/timeout；回读确认依赖变化 |
-| `install --skills` | 安装当前 exe 内置三份 Skill 到当前目录 .agents/skills；`--global` 改为用户目录，支持 --dry-run |
+| `install --skills` | 从 npm 包的 `skills/` 目录或独立 EXE 的内置副本安装三份 Skill 到当前目录 `.agents/skills`。`--global` 改为用户目录，支持 `--dry-run` |
 | `update --check` / `update` | npm 启动器检查最新版本或升级；原生 exe 不支持自升级，升级后按需重新 install --skills |
 
 应用依赖用 `python package list/install/uninstall`，用 expect-app 和实际应用引擎核对；仅用法或复杂载荷未知时查对应 schema，固定版本用 `NAME==VERSION`。包安装到应用环境，不用系统 pip 代替。安装/卸载超时先回读，不自动重试；源和约束按当前能力填写。

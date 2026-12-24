@@ -18,6 +18,9 @@ function files(directory) {
 test('active Skill directory contains exactly the three installable bundles without agents directories', () => {
   assert.deepEqual(fs.readdirSync(root).sort(), [...names].sort());
   for (const name of names) {
+    for (const file of ['SKILL.md', 'openai.yaml']) {
+      assert.ok(fs.lstatSync(path.join(root, name, file)).isFile(), `${name}/${file} must be a regular file`);
+    }
     assert.equal(fs.existsSync(path.join(root, name, 'agents')), false, `${name} must not contain agents/`);
     for (const file of files(path.join(root, name))) {
       assert.ok(['.md', '.yaml'].includes(path.extname(file)), `Skill must contain only guidance and metadata: ${file}`);

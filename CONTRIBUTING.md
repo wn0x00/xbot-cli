@@ -22,6 +22,14 @@ Conventional Commits 用于评审和整理变更记录，不自动计算或发�
 
 上述流程是协作约定。是否强制评审、必需检查和分支保护，由维护者在 GitHub 仓库设置中另行配置。
 
+## 修改 Skill
+
+三份 Skill 的源文件都在 `skills/`，随同一个 npm 包分发。首次运行 `npm run build` 后，修改 `SKILL.md`、`openai.yaml` 或增删 `references/*.md`，即可在测试项目中调用当前分支的 `node <仓库路径>/bin/xbot-cli.cjs install --skills --json` 重新安装。该命令会覆盖测试项目中这三份 Skill 的现有内容。
+
+运行 `npm run test:skill` 检查资源和链接，再运行 `npm run test:package` 打包并隔离验装。仅修改 Skill 时，`npm pack` 复用已校验的同版本 EXE。缺少构建记录、EXE 发生变化或 Rust 构建输入变化时，打包会自动构建。
+
+单独分发 EXE 前需运行 `npm run build` 刷新内置副本。正式发版仍按统一版本号构建并验证 npm 包和独立 EXE。
+
 ## 开发与验证
 
 环境为 Windows x64、Node.js 22+、仓库 `rust-toolchain.toml` 固定的 Rust 工具链和 MSVC 构建工具。Skill 用途分析回归还需要 Python 3.8+，默认调用 `python`，可用 `XBOT_TEST_PYTHON` 指定测试解释器。在仓库根目录运行：

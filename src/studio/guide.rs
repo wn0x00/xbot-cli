@@ -8,6 +8,9 @@ use serde_json::{json, Value};
 use crate::runtime::CmdOut;
 use crate::runtime::{BackendError, Res};
 
+mod resources;
+use resources::Bundle;
+
 struct PendingBundle {
     target: PathBuf,
     stage: PathBuf,
@@ -40,11 +43,7 @@ fn rollback(bundles: &mut [PendingBundle]) {
     }
 }
 
-fn install_bundles_atomically(
-    root: &Path,
-    bundles: &[(&str, Vec<(&str, &str)>)],
-    fail_at: Option<usize>,
-) -> Res<()> {
+fn install_bundles_atomically(root: &Path, bundles: &[Bundle], fail_at: Option<usize>) -> Res<()> {
     fs::create_dir_all(root)
         .map_err(|error| BackendError::new("FILE_WRITE", format!("{}: {error}", root.display())))?;
     let nonce = std::time::SystemTime::now()
@@ -91,7 +90,7 @@ fn install_bundles_atomically(
             rollback(&mut pending);
             return Err(BackendError::new("FILE_WRITE", "模拟提交失败"));
         }
-        let name = bundles[index].0;
+        let name = &bundles[index].0;
         let backup = root.join(format!(
             ".{name}.xbot-{}-{nonce}-{index}.bak",
             std::process::id()
@@ -128,11 +127,7 @@ pub fn install_skills(global: bool) -> Res<CmdOut> {
         std::env::current_dir().map_err(|e| BackendError::new("INTERNAL", e.to_string()))?
     };
     let root = base.join(".agents").join("skills");
-    let bundles: [(&str, Vec<(&str, &str)>); 3] = [
-        ("xbot-cli", cli_doc_files()),
-        ("xbot-activity-dev", activity_dev_files()),
-        ("xbot-activity-fix", activity_fix_files()),
-    ];
+    let bundles = load_skills()?;
     let backups = install_with_legacy_backup(&root, &bundles, None)?;
     let skills: Vec<Value> = bundles
         .iter()
@@ -160,7 +155,7 @@ pub fn install_skills(global: bool) -> Res<CmdOut> {
 
 fn install_with_legacy_backup(
     root: &Path,
-    bundles: &[(&str, Vec<(&str, &str)>)],
+    bundles: &[Bundle],
     fail_at: Option<usize>,
 ) -> Res<Vec<Value>> {
     let mut legacy = Vec::new();
@@ -233,60 +228,21 @@ fn install_with_legacy_backup(
         .collect())
 }
 
-fn cli_doc_files() -> Vec<(&'static str, &'static str)> {
-    vec![
-        (
-            "openai.yaml",
-            include_str!("../../skills/xbot-cli/openai.yaml"),
-        ),
-        (
-            "references/operations.md",
-            include_str!("../../skills/xbot-cli/references/operations.md"),
-        ),
-        ("SKILL.md", include_str!("../../skills/xbot-cli/SKILL.md")),
-    ]
-}
-
-fn activity_dev_files() -> Vec<(&'static str, &'static str)> {
-    vec![
-        (
-            "openai.yaml",
-            include_str!("../../skills/xbot-activity-dev/openai.yaml"),
-        ),
-        (
-            "references/code-contract.md",
-            include_str!("../../skills/xbot-activity-dev/references/code-contract.md"),
-        ),
-        (
-            "references/metadata.md",
-            include_str!("../../skills/xbot-activity-dev/references/metadata.md"),
-        ),
-        (
-            "SKILL.md",
-            include_str!("../../skills/xbot-activity-dev/SKILL.md"),
-        ),
-    ]
-}
-
-fn activity_fix_files() -> Vec<(&'static str, &'static str)> {
-    vec![
-        (
-            "openai.yaml",
-            include_str!("../../skills/xbot-activity-fix/openai.yaml"),
-        ),
-        (
-            "references/web-repair.md",
-            include_str!("../../skills/xbot-activity-fix/references/web-repair.md"),
-        ),
-        (
-            "references/windows-repair.md",
-            include_str!("../../skills/xbot-activity-fix/references/windows-repair.md"),
-        ),
-        (
-            "SKILL.md",
-            include_str!("../../skills/xbot-activity-fix/SKILL.md"),
-        ),
-    ]
+fn load_skills() -> Res<Vec<Bundle>> {
+    // Resolve from the executable, never from the caller's project directory.
+    let exe = std::env::current_exe().map_err(|e| BackendError::new("INTERNAL", e.to_string()))?;
+    if exe.ends_with("native/win32-x64/xbot-cli.exe") {
+        if let Some(package) = exe.ancestors().nth(3) {
+            if package.join("package.json").is_file() {
+                let dir = package.join("skills");
+                return resources::load(&dir).map_err(|error| {
+                    BackendError::new("FILE_READ", format!("{}: {error}", dir.display()))
+                });
+            }
+        }
+    }
+    serde_json::from_slice(include_bytes!(concat!(env!("OUT_DIR"), "/skills.json")))
+        .map_err(|e| BackendError::new("INTERNAL", e.to_string()))
 }
 
 fn home_dir() -> Res<PathBuf> {
@@ -322,7 +278,10 @@ mod tests {
             .share_mode(0)
             .open(&target)
             .unwrap();
-        let bundles = [("xbot-cli", vec![("SKILL.md", "replacement")])];
+        let bundles = [(
+            "xbot-cli".into(),
+            vec![("SKILL.md".into(), "replacement".into())],
+        )];
         install_bundles_atomically(&root, &bundles, None).unwrap_err();
         drop(locked);
         assert_eq!(fs::read_to_string(&target).unwrap(), "original");
@@ -345,7 +304,7 @@ mod tests {
             fs::create_dir_all(skills.join(name)).unwrap();
             fs::write(skills.join(name).join("SKILL.md"), name).unwrap();
         }
-        let bundles = [("xbot-cli", vec![("SKILL.md", "new")])];
+        let bundles = [("xbot-cli".into(), vec![("SKILL.md".into(), "new".into())])];
         install_with_legacy_backup(&skills, &bundles, Some(0)).unwrap_err();
         for name in ["xbot-app-dev", "xbot-development-standards", "xbot-cli-doc"] {
             assert_eq!(
@@ -380,9 +339,9 @@ mod tests {
             fs::write(root.join(bundle).join("agents/openai.yaml"), "stale").unwrap();
         }
         let bundles = [
-            ("a", vec![("SKILL.md", "new-a")]),
-            ("b", vec![("SKILL.md", "new-b")]),
-            ("c", vec![("SKILL.md", "new-c")]),
+            ("a".into(), vec![("SKILL.md".into(), "new-a".into())]),
+            ("b".into(), vec![("SKILL.md".into(), "new-b".into())]),
+            ("c".into(), vec![("SKILL.md".into(), "new-c".into())]),
         ];
         install_bundles_atomically(&root, &bundles, Some(1)).unwrap_err();
         for (bundle, expected) in [("a", "old-a"), ("b", "old-b"), ("c", "old-c")] {
