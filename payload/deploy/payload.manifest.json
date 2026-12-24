@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "identity": "XbotInjectee.LegacyActivity_7B75D67F9462EB2F",
+  "sourceSha256": "02bda3524de393901852a9d105ec90b4c78e33a027c33d7b8233d4601c4372c2",
+  "files": {
+    "XbotInjectee.dll": {
+      "bytes": 49152,
+      "sha256": "07e480515ef35189bf8aee1f663cd3c4830d9b44f51e9b0d1af2fbab1842bb68"
+    },
+    "XbotInjectee.identity": {
+      "bytes": 44,
+      "sha256": "b342697ff82a232a86dda16ddff1a88f819fe626ce83f48c09c748580339529e"
+    },
+    "XbotInjectee.runtimeconfig.json": {
+      "bytes": 165,
+      "sha256": "1cf36809ef1a99a2ba819fb8431bd5885371473aaa5587ee8f435cb36dd89f33"
+    },
+    "XbotShim.dll": {
+      "bytes": 154624,
+      "sha256": "27f1e2d738e8cc1d0b1b33cd8fbdae7766d3d360681291286f62155760079510"
+    }
+  }
+}

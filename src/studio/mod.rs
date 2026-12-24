@@ -1,6 +1,7 @@
 //! ShadowBot desktop client, app, activity, flow, Python dependency, and skill install commands.
 
 pub(crate) mod activity;
+pub(crate) mod activity_id;
 pub(crate) mod app;
 pub(crate) mod client;
 pub(crate) mod extras;

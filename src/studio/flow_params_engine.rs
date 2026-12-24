@@ -394,8 +394,8 @@ pub fn resolve_context(users_root: &Path, app_id: &str, flow_id: &str) -> Res<Va
     if app_id.trim().is_empty() {
         return Err(BackendError::new("BAD_INPUT", "app_id cannot be empty."));
     }
-    if !runtime::is_uuid(app_id) {
-        return Err(BackendError::new("BAD_APP_ID", "Invalid app UUID."));
+    if !runtime::is_app_id(app_id) {
+        return Err(BackendError::new("BAD_APP_ID", "Invalid app ID."));
     }
     let users = normalize_lexical(users_root)?;
     no_links(&users)?;

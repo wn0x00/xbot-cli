@@ -1,6 +1,7 @@
 /.local-archive/
 /.backups/
 /target/
+/payload/shim/target/
 /native/**/*.exe
 /dist/
 /node_modules/

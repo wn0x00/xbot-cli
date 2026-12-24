@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use chrono::TimeZone;
 use serde_json::{json, Map, Value};
 
+pub(crate) mod client_extension;
 pub(crate) mod installation;
 pub(crate) mod pe_resources;
 pub(crate) mod process_job;
@@ -207,6 +208,14 @@ fn classify_error(code: &str) -> (&'static str, i32, bool) {
 // ---------- UUID ----------
 
 pub fn is_uuid(s: &str) -> bool {
+    matches_id(s, u8::is_ascii_hexdigit)
+}
+
+pub fn is_app_id(s: &str) -> bool {
+    matches_id(s, u8::is_ascii_alphanumeric)
+}
+
+fn matches_id(s: &str, valid: fn(&u8) -> bool) -> bool {
     let b = s.as_bytes();
     if b.len() != 36 {
         return false;
@@ -219,7 +228,7 @@ pub fn is_uuid(s: &str) -> bool {
                 }
             }
             _ => {
-                if !c.is_ascii_hexdigit() {
+                if !valid(c) {
                     return false;
                 }
             }
@@ -343,7 +352,7 @@ pub fn require_current_app_id() -> Res<String> {
 pub(crate) fn app_id_from_info(info: &Value) -> Res<String> {
     info.pointer("/app/app_id")
         .and_then(Value::as_str)
-        .filter(|id| is_uuid(id))
+        .filter(|id| is_app_id(id))
         .map(str::to_owned)
         .ok_or_else(|| {
             BackendError::new("MCP_BAD_RESPONSE", "app.get_info 缺少有效 app_id")
@@ -566,6 +575,22 @@ pub fn json_arg(raw: &str) -> Res<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn original_activity_id_survives_mcp_without_weakening_other_ids() {
+        let id = "v15dbwdn-2a7z-m4h5-ff2q-nrfimobhfrh9";
+        assert!(!is_uuid(id));
+        assert_eq!(app_id_from_info(&json!({"app":{"app_id":id}})).unwrap(), id);
+        assert!(is_app_id("7af8dd48-70f5-43fb-90b3-54baa80d979d"));
+        for bad in [
+            id.replace('v', "/"),
+            id.replace('-', "_"),
+            id.replace('v', "."),
+            id[1..].to_owned(),
+        ] {
+            assert!(!is_app_id(&bad));
+        }
+    }
 
     #[test]
     fn missing_current_app_cannot_pass_write_precondition() {

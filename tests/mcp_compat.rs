@@ -1442,3 +1442,118 @@ fn resource_and_selector_compatibility_preserves_array_and_rename_arguments() {
         assert!(output.status.success(), "{}", payload(&output));
     }
 }
+
+#[test]
+fn project_identity_covers_studio_roundtrip_and_prevents_wrong_target_writes() {
+    const WXT: &str = "v15dbwdn-2a7z-m4h5-ff2q-nrfimobhfrh9";
+    const OTHER: &str = "1a78878e-b638-467d-87ea-d8fb5f22af10";
+    for (id, wrong) in [(WXT, OTHER), (OTHER, WXT)] {
+        let text = Arc::new(Mutex::new(String::from("original")));
+        let state = text.clone();
+        let server = Server::modern(move |a| {
+            let command = a["command"].as_str().unwrap();
+            let mut source = state.lock().unwrap();
+            match command {
+                "xbot-bash app info" => tool(
+                    json!({"app":{"app_id":id,"robot_type":"activity"},"metadata":{"name":"隔离回放"}}),
+                ),
+                "xbot-bash flow list" => tool(
+                    json!({"flows":[{"flow_id":"form_probe","flow_name":"form_probe","flow_kind":"code","opened":true}]}),
+                ),
+                r#"xbot-bash flow read --flow "form_probe""# => {
+                    tool(json!({"content":source.as_str()}))
+                }
+                r#"xbot-bash flow parameter list --flow "form_probe""# => {
+                    tool(json!({"items":[{"name":"mode","direction":"In"}]}))
+                }
+                cmd if cmd.starts_with("xbot-bash flow edit ") => {
+                    let next = if source.as_str() == "original" {
+                        "probe"
+                    } else {
+                        "original"
+                    };
+                    assert_eq!(
+                        cmd,
+                        format!(
+                            r#"xbot-bash flow edit --flow "form_probe" --old-string "{}" --new-string "{next}""#,
+                            source.as_str()
+                        )
+                    );
+                    *source = next.to_string();
+                    tool(json!({"static_check":{"errors":[]},"diff":[{"after":next}]}))
+                }
+                "xbot-bash diagnostics snapshot" => tool(json!({"static_errors":[]})),
+                r#"xbot-bash run start --flow "form_probe" --timeout 0"# => {
+                    assert_eq!(source.as_str(), "probe");
+                    tool(json!({"run_id":"isolated-1","terminal_status":"running"}))
+                }
+                cmd if cmd.starts_with("xbot-bash run wait --run-id \"isolated-1\" --timeout ") => {
+                    tool(
+                        json!({"run_id":"isolated-1","terminal_status":"completed","result":{"outputs":{"result":"beta"}}}),
+                    )
+                }
+                "xbot-bash app save" => {
+                    assert_eq!(source.as_str(), "original");
+                    tool(json!({"static_check":{"errors":[]},"success":true}))
+                }
+                cmd => panic!("unexpected MCP command {cmd}"),
+            }
+        });
+        let edit = |old, new| {
+            vec![
+                "flow",
+                "source",
+                "edit",
+                "form_probe",
+                "--old",
+                old,
+                "--new",
+                new,
+            ]
+        };
+        for mut op in [
+            edit("original", "probe"),
+            vec!["flow", "run", "form_probe"],
+            vec!["activity", "save"],
+            vec!["activity", "exit"],
+        ] {
+            op.extend(["--expect-app", wrong]);
+            let out = invoke(&server, &op, None);
+            assert_eq!(
+                payload(&out)["error"]["code"],
+                "APP_MISMATCH",
+                "{:?} {}",
+                op,
+                payload(&out)
+            );
+        }
+        assert!(server
+            .log()
+            .iter()
+            .filter(|r| r.body["method"] == "tools/call")
+            .all(|r| r.body["params"]["arguments"]["command"] == "xbot-bash app info"));
+        let run = |mut args: Vec<&str>| {
+            args.extend(["--expect-app", id]);
+            let out = invoke(&server, &args, None);
+            assert!(out.status.success(), "{:?} {}", args, payload(&out));
+            payload(&out)["data"].clone()
+        };
+        assert_eq!(run(vec!["activity", "current"])["app"]["app_id"], id);
+        assert_eq!(run(vec!["flow", "list"])["flows"][0]["opened"], true);
+        let read = || run(vec!["flow", "get", "form_probe"])["content"].clone();
+        assert_eq!(read(), "original");
+        run(edit("original", "probe"));
+        assert_eq!(read(), "probe");
+        run(vec!["flow", "check", "form_probe"]);
+        let result = run(vec!["flow", "run", "form_probe", "--timeout", "10"]);
+        assert_eq!(result["run_id"], "isolated-1");
+        assert_eq!(result["result"]["outputs"]["result"], "beta");
+        run(edit("probe", "original"));
+        run(vec!["activity", "save"]);
+        assert_eq!(read(), "original");
+        assert_eq!(run(vec!["flow", "list"])["flows"][0]["opened"], true);
+        let exit = invoke(&server, &["activity", "exit", "--expect-app", id], None);
+        assert_eq!(payload(&exit)["error"]["code"], "SYNC_FAILED");
+        assert!(!exit.status.success());
+    }
+}
