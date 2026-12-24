@@ -14,13 +14,21 @@ checkVersions();
 // npm ships skills/ directly. Only an explicit full build needs to refresh
 // the offline copy embedded in a standalone executable.
 const stamp = join(root, 'target', 'npm-native.sha256');
+function listFiles(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => join(entry.parentPath, entry.name).slice(root.length + 1))
+    .filter(rel => !rel.replaceAll('\\', '/').startsWith('payload/shim/target/'))
+    .sort();
+}
+
 function nativeFingerprint() {
   const hash = createHash('sha256');
-  const sources = readdirSync(join(root, 'src'), { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile())
-    .map(entry => join(entry.parentPath, entry.name).slice(root.length + 1)).sort();
+  const sources = [...listFiles(join(root, 'src')), ...listFiles(join(root, 'payload'))].sort();
   for (const file of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml',
-    'build.rs', 'scripts/build.cjs', 'scripts/common.cjs', 'docs/platform-api-reference.json', ...sources]) {
+    'build.rs', 'scripts/build.cjs', 'scripts/common.cjs', 'scripts/build-payload.ps1',
+    'docs/platform-api-reference.json', ...sources]) {
     const data = readFileSync(join(root, file));
     hash.update(`${file}\0${data.length}\0`).update(data);
   }

@@ -36,10 +36,10 @@ fn dispatch(cli: Cli, mut path: Vec<String>) -> Res<CmdOut> {
         );
     }
     if let Some(id) = cli.expect_app.as_deref() {
-        if !runtime::is_uuid(id) {
+        if !runtime::is_app_id(id) {
             return Err(BackendError::new(
                 "BAD_APP_ID",
-                "--expect-app 必须是应用 UUID",
+                "--expect-app 必须是有效工程 ID",
             ));
         }
     }

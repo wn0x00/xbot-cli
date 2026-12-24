@@ -97,6 +97,49 @@ pub fn app_list(search: Option<&str>, page: u32, page_size: u32) -> Res<CmdOut> 
 }
 
 pub fn app_open(app_id: &str, timeout: u64, force: bool) -> Res<CmdOut> {
+    if !runtime::is_uuid(app_id) {
+        let detail = crate::studio::activity_id::preflight_open(app_id)?;
+        if force {
+            close_studio_for_switch()?;
+        }
+        let d = crate::studio::activity_id::open(app_id, timeout, &detail)?;
+        if d.get("already_open").and_then(Value::as_bool) == Some(true) {
+            runtime::require_expected_app(app_id)?;
+            runtime::require_edit_mode(Some(app_id))?;
+            runtime::wait_studio_open(15)?;
+            let info = runtime::mcp("app.get_info", json!({}), 130)?;
+            crate::studio::activity_id::check_identity(&info, app_id, &detail["appName"])?;
+            return Ok((
+                json!({
+                    "app_id": app_id,
+                    "already_open": true,
+                    "mode": "edit",
+                    "backend": d.get("backend"),
+                    "app": info.get("app"),
+                    "flows": info.get("flows"),
+                }),
+                vec![],
+            ));
+        }
+        let state = runtime::wait_studio_open(timeout)?;
+        let info = runtime::mcp("app.get_info", json!({}), 130)?;
+        crate::studio::activity_id::check_identity(&info, app_id, &detail["appName"])?;
+        runtime::require_edit_mode(Some(app_id))?;
+        return Ok((
+            json!({
+                "app_id": app_id,
+                "mode": "edit",
+                "backend": d.get("backend").cloned().unwrap_or_else(|| json!("client-extension")),
+                "studio": state.get("studioEngineStatus"),
+                "app": info.get("app"),
+                "flows": info.get("flows"),
+            }),
+            vec![
+                "xbot-cli flow list                # 查看流程".into(),
+                "xbot-cli app save                 # 改完后保存".into(),
+            ],
+        ));
+    }
     // 编辑模式打开(studio open --app-id)。只有编辑模式的改动才能 save/sync/publish。
     if force {
         close_studio_for_switch()?;
@@ -235,6 +278,12 @@ fn sync_outcome(app_id: &str, call: Res<Value>, closed: bool, uploaded: bool) ->
 
 pub fn app_publish(app_id: &str, log: Option<&str>, timeout: u64) -> Res<CmdOut> {
     let _lock = PublishLock::acquire(r"Local\xbot-cli-publish")?;
+    if !runtime::is_uuid(app_id) {
+        crate::studio::activity_id::preflight_publish_bridge()?;
+        let baseline = std::cell::RefCell::new(None);
+        let call = crate::studio::activity_id::make_publish_call(&baseline);
+        return publish_with(app_id, log, timeout, call, sleep);
+    }
     publish_with(app_id, log, timeout, runtime::shell_cli, sleep)
 }
 
@@ -577,10 +626,20 @@ fn parse_versions(d: Value) -> Res<Vec<Value>> {
 }
 
 pub fn app_versions(app_id: &str) -> Res<CmdOut> {
+    if !runtime::is_uuid(app_id) {
+        let data = crate::studio::activity_id::read(app_id, "versions", 30)?;
+        return Ok((json!({"versions": parse_versions(data)?}), vec![]));
+    }
     Ok((json!({"versions": versions_of(app_id)?}), vec![]))
 }
 
 pub fn app_detail(app_id: &str) -> Res<CmdOut> {
+    if !runtime::is_uuid(app_id) {
+        return Ok((
+            crate::studio::activity_id::read(app_id, "detail", 30)?,
+            vec![],
+        ));
+    }
     Ok((
         runtime::shell_cli(&["console", "app", "detail", "--app-id", app_id], 30)?,
         vec![],

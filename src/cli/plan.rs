@@ -182,6 +182,16 @@ fn nonempty(value: &str, name: &str) -> Res<()> {
     Ok(())
 }
 
+fn project_target(id: &str) -> Res<Value> {
+    if !runtime::is_app_id(id) {
+        return Err(BackendError::new(
+            "BAD_APP_ID",
+            "工程 ID 应为 8-4-4-4-12 格式的 ASCII 字母和数字",
+        ));
+    }
+    Ok(json!({"app_id": id}))
+}
+
 fn app_target(id: &str) -> Res<Value> {
     if !runtime::is_uuid(id) {
         return Err(BackendError::new("BAD_APP_ID", "app_id 必须是 UUID"));
@@ -569,7 +579,7 @@ fn describe(group: &Group) -> Res<Option<Value>> {
             timeout,
         }) => (
             "activity.open",
-            app_target(activity_id)?,
+            project_target(activity_id)?,
             json!({"force": force, "timeout": timeout}),
         ),
         Group::Activity(ActivitySub::View {
@@ -592,7 +602,7 @@ fn describe(group: &Group) -> Res<Option<Value>> {
             timeout,
         }) => (
             "activity.publish",
-            app_target(activity_id)?,
+            project_target(activity_id)?,
             json!({"log": log, "timeout": timeout, "requires_closed_editor": true, "requires_idle_studio": true}),
         ),
         Group::Activity(ActivitySub::Recycle { activity_id }) => {
@@ -604,7 +614,7 @@ fn describe(group: &Group) -> Res<Option<Value>> {
             timeout,
         }) => (
             "app.open",
-            app_target(app_id)?,
+            project_target(app_id)?,
             json!({"force": force, "timeout": timeout}),
         ),
         Group::App(AppSub::View { app_id, timeout }) => {
@@ -622,7 +632,7 @@ fn describe(group: &Group) -> Res<Option<Value>> {
             timeout,
         }) => (
             "app.publish",
-            app_target(app_id)?,
+            project_target(app_id)?,
             json!({"log": log, "timeout": timeout, "requires_closed_editor": true, "requires_idle_studio": true}),
         ),
         Group::App(AppSub::Recycle { app_id }) => ("app.recycle", app_target(app_id)?, json!({})),
