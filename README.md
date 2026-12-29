@@ -23,7 +23,7 @@
 - **Windows 桌面自动化**：窗口搜索、企微与影刀原生元素树激活、UIA 快照及基于实时控件校验的桌面交互。
 - **企业开放平台（可选）**：`oapi` 支持 Windows DPAPI 加密保存凭据与自动刷新 Token，离线内置 44 个 Open API 契约。
 - **元素库直接操作**：`selector create/update/delete/search` 默认操作当前应用，支持分组名称或 ID，自动采集定位与截图、保存并刷新编辑器；成功清理中间文件，每个应用保留最近 5 份 XML 备份，失败保留回执。
-- **内置 Agent Skill** 支持离线安装 CLI 手册、指令开发与指令维护三份 Skill。运行 `xbot-cli install --skills` 时，npm 版读取包内的 `skills/` 目录，单文件 EXE 读取构建时内置的副本。Skill 仅包含规范和流程，不安装代码模板或可执行辅助脚本。指令集中 `flow create <name> --kind code` 自动初始化业务/测试/main 和 In/Out 参数。开发维护保护已有编码、名称、开关及分组，并检查新增指令与参数的文案和面板。
+- **内置 Agent Skill**。npm 版和独立 EXE 都可离线阅读、安装和更新 CLI 手册、指令开发与指令维护三份 Skill。安装器默认保护本地修改。Skill 仅包含规范和流程，不安装代码模板或可执行辅助脚本。指令集中 `flow create <name> --kind code` 自动初始化业务/测试/main 和 In/Out 参数。开发维护保护已有编码、名称、开关及分组，并检查新增指令与参数的文案和面板。
 
 ## 安装与升级
 
@@ -32,7 +32,7 @@
 ```powershell
 npm install -g '@guanzhu.me/xbot-cli'
 xbot-cli version
-xbot-cli install --skills --json      # 为当前项目安装内置 Skill（加 --global 安装到用户目录）
+xbot-cli skills install --json        # 安装到当前项目 .agents/skills/，加 --global 安装到用户目录
 ```
 
 升级或免安装试用：
@@ -42,7 +42,11 @@ xbot-cli update                       # 升级到最新版本（--check 只检�
 npx --yes --package '@guanzhu.me/xbot-cli' xbot-cli --help
 ```
 
-CLI 升级后，需在各目标项目重新执行 `xbot-cli install --skills --json`；使用用户级 Skill 时加 `--global`。安装会覆盖三份同名目录，先备份自定义内容。贡献者修改、验证、发版与回退步骤见 [Skills 更新流程](docs/skills-updating.md)。
+升级 CLI 不会改动已安装的 Skill。在目标项目运行 `xbot-cli skills check --json` 检查差异，再用 `xbot-cli skills update --json` 更新。用户级安装在这两条命令上都加 `--global`。
+
+旧命令 `install --skills` 仍可用。即使没有安装记录，只要目录里的文件名和内容与 0.14.0 官方版完全一致，就能正常更新。遇到本地改动或无法确认来源的不同版本，安装器会停止整批写入。确认替换时，`--force` 会先备份冲突目录。
+
+若安装记录损坏，请检查并移开对应的 `.agents/xbot-cli-skills.json`，再运行 `skills check`。详见 [Skills 更新流程](docs/skills-updating.md)。
 
 ## 快速上手
 

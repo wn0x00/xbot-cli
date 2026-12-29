@@ -1,59 +1,83 @@
 # Skills 更新流程
 
-从 0.14.0 起，三份 Skill 的唯一源码位于仓库 `skills/`，随 `@guanzhu.me/xbot-cli` npm 包分发：`xbot-cli`、`xbot-activity-dev`、`xbot-activity-fix`。npm 版安装 Skill 时读取已安装包内的文件；独立 EXE 使用构建时内置的副本。安装过程不实时拉取 GitHub，也没有独立的 Skill 版本或发布渠道。
+仓库 `skills/` 是三份 Skill 的唯一源码。构建时将 `xbot-cli`、`xbot-activity-dev`、`xbot-activity-fix` 嵌入 EXE。从 0.14.1 起，npm 包通过启动器调用同一程序，不再附带单独的 `skills/` 目录。两种安装方式都可以离线读取和安装内置版本。
 
 ## 使用者更新
 
-先升级 CLI，再在需要更新 Skill 的目标目录执行安装。PowerShell 可使用 `.cmd` 入口：
+升级 CLI 只更新程序。已安装的项目级和用户级文件分别保留在各自的目录中。
+
+首次使用 npm 时运行 `npm install -g '@guanzhu.me/xbot-cli'`。已安装的用户可以在 PowerShell 中检查并升级。
 
 ```powershell
 xbot-cli.cmd update --check
 xbot-cli.cmd update
 xbot-cli.cmd version --json
-
-# 在目标项目根目录执行，更新该项目的 .agents/skills/
-xbot-cli.cmd install --skills --dry-run --json
-xbot-cli.cmd install --skills --json
-
-# 如果使用的是用户级 Skill，则另外更新 ~/.agents/skills/
-xbot-cli.cmd install --skills --global --json
 ```
 
-首次安装或需要固定版本时，使用 npm：
+独立 EXE 用户下载对应版本的 Windows ZIP，替换程序。以下命令将 `xbot-cli.cmd` 换成 `xbot-cli.exe` 即可。
 
 ```powershell
-npm install -g '@guanzhu.me/xbot-cli@0.14.0' --registry=https://registry.npmjs.org
+# 无需先安装 Skill 即可查阅内置版本。JSON 正文在 data.content
+xbot-cli.cmd skills list --json
+xbot-cli.cmd skills read xbot-cli --json
+xbot-cli.cmd skills read xbot-cli references/operations.md --json
+
+# 项目级，在项目根目录执行，写入 .agents/skills/
+xbot-cli.cmd skills install --json
+
+# 用户级，写入 ~/.agents/skills/，与项目级按需选择
+xbot-cli.cmd skills install --global --json
 ```
 
-更新 CLI 不会自动覆盖已安装的 Skill；项目级和用户级安装也互不替代，每个使用项目级 Skill 的项目都要单独运行安装。检查退出码为 0、JSON 中 `ok=true`，并核对返回的三份 Skill 名称、目标路径与文件清单。让 Agent 重新加载更新后的 Skill；若客户端只在启动时发现 Skill，则重新开启会话。
+已有安装可先检查再更新。下面以用户级为例。更新项目级时，在对应项目根目录执行并去掉每条命令的 `--global`。
 
-安装会整体替换这三份同名目录，删除其中已不再分发的文件。自定义内容应提前备份并移到独立 Skill 或项目规范中；正常更新不保留同名目录里的手工修改。旧名称目录迁移产生的备份不能当作本次同名覆盖的备份。
+```powershell
+xbot-cli.cmd skills check --global --json
+xbot-cli.cmd skills update --global --dry-run --json
+xbot-cli.cmd skills update --global --json
+xbot-cli.cmd skills check --global --json
+```
 
-独立 EXE 用户下载对应版本的 Windows ZIP，替换程序后，在目标目录运行 `xbot-cli.exe install --skills --json`；这种分发方式不提供 npm 启动器的 `update` 命令。npm 包内的 `skills/` 缺失或损坏时应重新安装完整 npm 包，安装器会报错，不会静默安装旧的内置副本。
+`skills check` 在 `data.skills[].status` 中分别报告三份 Skill 的状态。安装器用同一作用域的 `.agents/xbot-cli-skills.json` 记录已安装的官方内容摘要。
+
+| 状态 | 含义 | 默认动作 |
+| --- | --- | --- |
+| `missing` | 整个 Skill 目录不存在 | 补齐 |
+| `current` | 与内置内容相同 | 跳过 |
+| `outdated` | 已识别的官方旧版，内容未被修改 | 更新 |
+| `modified` | 相对安装记录改过、新增或删除了文件 | 停止整批写入 |
+| `unmanaged` | 没有安装记录，且既不匹配内置版本也不匹配 0.14.0 官方版 | 停止整批写入 |
+
+`skills install`、`skills update` 和兼容命令 `install --skills` 采用相同规则。只要有一项冲突，其他项也不会写入。`--yes` 不会绕过保护。`--dry-run` 只预览，不写入或迁移目录。
+
+### 迁移旧版与保留定制
+
+从 0.14.0 升级时，旧目录通常没有安装记录。安装器会逐份比对完整目录摘要，所有文件名和内容都与 0.14.0 官方版一致时即可正常迁移。与当前内置版本相同的显示 `current`，有新版的显示 `outdated`，两者都无需 `--force`。
+
+如果安装记录损坏，检查会报错，安装和更新也会停止写入。请先检查报错指向的文件，将它移到其他位置留存，再用相同范围的 `skills check` 重新检查。项目级记录为 `.agents/xbot-cli-skills.json`，用户级为 `~/.agents/xbot-cli-skills.json`。只移动损坏的记录文件，保留 `skills/` 目录。失去记录后，无法识别的旧版本会显示 `unmanaged`。
+
+遇到 `modified` 或 `unmanaged` 时，打开 `~/.agents/skills/<名称>/` 或项目的 `.agents/skills/<名称>/` 查看本地文件，对照 `skills read` 返回的内置内容。可将个性化规则放在单独的 Skill（例如 `~/.agents/skills/my-xbot-rules/SKILL.md`）或项目的 `AGENTS.md` 中，今后更新官方目录不会触及这些规则。
+
+确定可以替换该范围内所有冲突目录后，先预览再执行。
+
+```powershell
+xbot-cli.cmd skills update --global --force --dry-run --json
+xbot-cli.cmd skills update --global --force --json
+```
+
+`--force` 会先把冲突目录整体移到同一作用域的 `.agents/skill-backups/<批次>/` 再替换，写入失败时回滚。更早的旧名称目录 `xbot-app-dev`、`xbot-development-standards`、`xbot-cli-doc` 会在安装时自动归档。核对回执中的 `data.backups`，需要恢复定制时从备份中取回文件。完成后再运行 `skills check`，确认三份均为 `current`，并让 Agent 重新加载 Skill。
 
 ## 贡献者修改
 
-1. 从最新 `main` 建分支，只修改 `skills/` 中相应的 `SKILL.md`、根目录 `openai.yaml` 或 `references/*.md`。三份目录同级，引用须能在安装后解析；不加入可执行脚本、代码模板或 `agents/` 目录。
-2. 首次运行 `npm ci --ignore-scripts`、`npm run build`。之后仅修改 Skill 时，在隔离测试项目中用当前分支的启动器安装：
-
-   ```powershell
-   # 先切换到一个隔离测试项目；将路径替换为本机源码仓库的绝对路径
-   node C:/path/to/xbot-cli/bin/xbot-cli.cjs install --skills --json
-   ```
-
-   安装读取仓库包内当前的 `skills/`，无需为每次文字修改重编 EXE。核对三份目录、引用与新增/删除的参考文件，并按需在 Agent 中验读。
-3. 运行 `npm run test:skill`、`npm run test:package`。前者检查资源、相对链接与锚点；后者验收真实打包、隔离 npm 安装、项目级/用户级安装、损坏资源拒绝及独立 EXE 的离线安装。仅这些离线检查通过，不代表影刀真实业务已验证。
-4. 提交 PR，说明修改目的、影响的命令/规范、实际验证结果和未验证项。普通 Skill PR 不改版本号、不打 tag；维护者评审并 Squash 合并。
-
-`npm pack` 在同版本 EXE 和原生构建输入指纹匹配时可复用已有程序；缺少记录、源码变化或 EXE 变化会触发构建。复用时独立 EXE 的内置 Skill 仍是上次完整构建的内容，因此发布 Windows ZIP 前必须完整构建。
+1. 从最新 `main` 建分支，修改 `skills/` 中相应的 `SKILL.md`、根目录 `openai.yaml` 或 `references/*.md`。三份目录同级，引用须能在安装后解析。不加入可执行脚本、代码模板或 `agents/` 目录。
+2. 首次运行 `npm ci --ignore-scripts`。每次修改 Skill 后运行 `npm run test:skill` 检查资源、相对链接和锚点，再运行 `npm run build` 刷新内置版本。
+3. 在隔离测试项目中运行 `node C:/path/to/xbot-cli/bin/xbot-cli.cjs skills install --json`，将路径替换为本机仓库的绝对路径。核对三份目录和新增或删除的参考文件。回到仓库运行 `npm run test:package`，验证 npm 包和独立 EXE。离线验装不涵盖影刀真实业务。
+4. 提交 PR，说明修改目的、影响的命令或规范、实际验证结果和未验证项。普通 Skill PR 不改版本号、不打 tag。维护者评审并 Squash 合并。
 
 ## 维护者发布
 
-Skill 修改仍使用统一的 CLI/npm 版本发布，不能覆盖已经发布的同版本 npm 包或移动旧 tag。维护者按[发布说明](releasing.md)执行：
+Skill 与 CLI 使用统一版本。按[发布说明](releasing.md)选择新版本，运行 `npm run release:version -- <version>`，更新 `CHANGELOG.md` 及必要文档。运行 `npm run check`、`npm test`、`npm run test:package`，核对两个渠道安装的内容与源码一致。
 
-1. 合并通过评审的 PR，根据影响选择新版本，运行 `npm run release:version -- <version>`，更新 `CHANGELOG.md` 及必要文档。
-2. 运行 `npm run check`、`npm test`、`npm run test:package`。完整构建刷新独立 EXE 的内置 Skill；验证 npm 包中的独立文件与源码一致。
-3. 将发版提交合入 `main`，等该提交的 CI 通过，再创建并推送唯一的 `v<version>` tag。由 `publish.yml` 构建、验证并通过 OIDC 发布 npm，随后创建 GitHub Release。
-4. 核对工作流成功、npm 版本与 `dist.integrity`，以及 Release 的 `.tgz`、Windows ZIP、`SHA256SUMS.txt` 三个附件；用公开发布包做隔离安装，确认 CLI 版本和三份 Skill 安装成功。版本说明提醒用户升级 CLI 后重新安装所用范围内的 Skill。
+将发版提交合入 `main`，等该提交的 CI 通过后推送唯一的 `v<version>` tag。核对 `publish.yml`、npm 版本与 `dist.integrity`，以及 GitHub Release 的 `.tgz`、Windows ZIP、`SHA256SUMS.txt`。用公开发布包隔离验装，确认 CLI 版本和三份 Skill 的安装状态。
 
-需要回退 Skill 时，安装已发布的旧版 CLI/npm 包，再在对应项目或用户范围重新执行 `install --skills`。如果当前版本内容需要修正，修复后发布新版本。
+需要回退时，先备份现有 Skill 及安装记录，再在隔离目录验装目标旧版。0.14.0 等旧版重装会覆盖同名目录。修正已发布的内容需发布新版本，不覆盖原包或移动旧 tag。

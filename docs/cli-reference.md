@@ -34,12 +34,17 @@ xbot-cli info --json    # 汇总当前账号、客户端版本、安装目录、
 
 ## 2. 一键接入 AI Agent（安装内置 Skill）
 
-运行下方命令，即可为当前工作区（或全局 `~/.agents/skills`）安装三份分工明确的 Agent Skill：
+npm 版和独立 EXE 都从可执行文件读取三份内置 Skill。可以先离线查看文档，再选择项目级或用户级安装。
 
 ```powershell
-xbot-cli install --skills --json           # 安装到当前工作区 .agents/skills
-xbot-cli install --skills --global --json  # 安装到用户全局 ~/.agents/skills
-xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动磁盘
+xbot-cli skills list --json                           # 列出内置 Skill
+xbot-cli skills read xbot-activity-dev                # 读取内置 SKILL.md
+xbot-cli skills read xbot-cli references/operations.md --json
+xbot-cli skills install --json                        # 安装到当前工作区 .agents/skills/
+xbot-cli skills install --global --json               # 或安装到用户目录 ~/.agents/skills/
+xbot-cli skills check --json                          # 比较当前项目与内置版本
+xbot-cli skills update --dry-run --json               # 只预览，不写入
+xbot-cli skills update --json                         # 补齐缺失项并更新未改动的旧版
 ```
 
 | Skill | 适用场景 |
@@ -48,9 +53,12 @@ xbot-cli install --skills --dry-run --json # 仅预览写入清单，不改动�
 | `xbot-activity-dev` | 新建影刀指令 / 指令集、规划 In/Out 参数、配置中文面板与验收 |
 | `xbot-activity-fix` | 排查已有指令故障、修复失效定位器、维护文案及经授权的名称 / 开关 / 分组 |
 
-- npm 版从包内的 `skills/` 目录读取文件，单独分发的 EXE 使用构建时内置的副本。两种方式都支持离线安装。更新 CLI 后，在需要更新的项目或用户目录重新执行安装命令。
-- 用户升级、源码维护、统一发版和回退步骤见 [Skills 更新流程](skills-updating.md)。
-- 重新运行会强制覆盖已安装的内置 Skill 目录（同时清理旧版残留文件，无需额外传 `--yes`）。
+- `skills read <name> [relative-path]` 只读内嵌文件，默认读取 `SKILL.md`。JSON 正文在 `data.content`。查看本地改动应读取已安装目录里的实际文件。
+- `skills check` 在 `data.skills[].status` 中报告安装状态。检查、安装和更新都支持 `--global`。升级 CLI 不会自动更新项目或用户目录。
+- `skills install`、`skills update` 和兼容入口 `install --skills` 都补齐缺失项、跳过相同内容并刷新未改动的旧版。三者都支持 `--dry-run` 和 `--force`。
+- 没有安装记录时，只要整个 Skill 目录的文件名和内容与 0.14.0 官方版完全一致，安装器就能识别并按需更新。既不匹配内置版本也不匹配该官方版的目录标为 `unmanaged`。
+- `modified` 和 `unmanaged` 都会阻止整批写入。`--yes` 不会绕过保护。确认覆盖时使用 `--force`，安装器将冲突目录先移到 `.agents/skill-backups/` 再替换。
+- 安装记录损坏会报错并停止写入。检查并移开对应的 `.agents/xbot-cli-skills.json` 后，重新运行同一范围的 `skills check`。详见 [Skills 更新流程](skills-updating.md)。
 - 检测到旧版 `xbot-app-dev` / `xbot-development-standards` / `xbot-cli-doc` 目录时，会自动整目录备份到 `.agents/skill-backups/` 后再安装。
 - Skills 仅安装规范、操作流程及根目录元数据，不安装代码模板或可执行辅助脚本。指令入口和流程参数由 CLI 在创建指令 CodeFlow 时自动初始化；元数据由 Agent 按规程核对，元素库使用 selector。完整调用对照见 [影刀公共 Flow 指令 → xbot Python 调用对应清单](xbot-visual-to-xbot.md)。
 - 未经用户明确允许不得修改已有指令 / 模块的名称、启用状态或分组；已有指令编码禁止修改，即使用户要求也须拒绝并提醒“已发布指令修改指令编码将影响线上调用”。新增指令或任一 In/Out 参数，必须完善指令描述、参数声明、中文 label / 说明和动作描述，并验证真实面板、保存及完整重开。

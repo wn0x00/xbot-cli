@@ -24,7 +24,23 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function notifierEnabled() {
+// Skills must remain offline even when a terminal explicitly enables update notices.
+// Only inspect the command, not a positional value named "skills" in another group.
+function isSkillCommand(args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--format' || arg === '--expect-app') {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith('-')) continue;
+    return arg === 'skills' || (arg === 'install' && args.includes('--skills', i + 1));
+  }
+  return false;
+}
+
+function notifierEnabled(args = process.argv.slice(2)) {
+  if (isSkillCommand(args)) return false;
   if (process.env.XBOT_NO_UPDATE_NOTIFIER) return false;
   if (process.env.XBOT_UPDATE_NOTIFIER === '1') return true;
   if (process.env.CI) return false;

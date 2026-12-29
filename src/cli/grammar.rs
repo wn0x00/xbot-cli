@@ -11,7 +11,7 @@ pub(crate) const MAX_TIMEOUT_SECS: u64 = 86_400;
     disable_help_subcommand = true,
     about = "影刀 RPA CLI：应用与指令集开发维护、流程运行和 Web/Windows 自动化",
     long_about = "面向 AI Agent 的影刀（ShadowBot）RPA 命令行工具。\n支持应用与指令集开发维护、流程运行、Web/Windows 自动化，提供 JSON 输出和离线 help/schema。\n内置 xbot-cli、xbot-activity-dev、xbot-activity-fix 三份 Skill，分别负责 CLI 用法、指令开发和指令维护。",
-    after_help = "示例:\n  xbot-cli info\n  xbot-cli app open <app-id>\n  xbot-cli flow verify <flow-id>\n  xbot-cli schema flow verify\n  xbot-cli install --skills --json"
+    after_help = "示例:\n  xbot-cli info\n  xbot-cli app open <app-id>\n  xbot-cli flow verify <flow-id>\n  xbot-cli schema flow verify\n  xbot-cli skills list\n  xbot-cli skills install --dry-run"
 )]
 pub(crate) struct Cli {
     #[command(subcommand)]
@@ -80,14 +80,16 @@ pub(crate) enum Group {
         #[arg(num_args = 0..)]
         path: Vec<String>,
     },
-    /// 安装 CLI 文档、指令开发与维护三份 Agent Skill 及配套资源
+    /// 离线查看内置 Skill，检查、安装和更新本地副本
+    #[command(subcommand)]
+    Skills(SkillsSub),
+    /// 兼容入口，install --skills 等价于 skills install
     Install {
         /// 安装 xbot-cli、xbot-activity-dev 和 xbot-activity-fix
         #[arg(long)]
         skills: bool,
-        /// 安装到 ~/.agents;缺省安装到当前工作区 .agents
-        #[arg(long)]
-        global: bool,
+        #[command(flatten)]
+        options: SkillInstallArgs,
     },
     /// 汇总当前账号、客户端、运行状态与通道健康信息
     Info,
@@ -130,6 +132,40 @@ pub(crate) enum Group {
     /// 兼容入口:仅客户端全局状态
     #[command(hide = true)]
     State,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum SkillsSub {
+    /// 列出当前 CLI 内置的 Skill
+    List,
+    /// 读取内置 Skill 的 SKILL.md 或指定资源，不读取用户修改的副本
+    Read {
+        /// 内置 Skill 名称，可用 skills list 查看
+        name: String,
+        /// 相对于该 Skill 目录的文件路径，默认 SKILL.md
+        #[arg(value_name = "RELATIVE_PATH")]
+        path: Option<String>,
+    },
+    /// 对比内置版本和本地副本，检查缺失、过期和本地修改
+    Check {
+        /// 检查用户目录 ~/.agents/skills，默认检查工作区 .agents/skills
+        #[arg(long)]
+        global: bool,
+    },
+    /// 安装缺失的 Skill 并更新未修改的旧版，遇到冲突整批停止
+    Install(SkillInstallArgs),
+    /// 更新未修改的旧版并补齐缺失的 Skill，遇到冲突整批停止
+    Update(SkillInstallArgs),
+}
+
+#[derive(Args)]
+pub(crate) struct SkillInstallArgs {
+    /// 安装到用户目录 ~/.agents/skills，默认安装到工作区 .agents/skills
+    #[arg(long)]
+    pub global: bool,
+    /// 先备份再覆盖本地修改或未托管的同名目录，--yes 无法替代此选项
+    #[arg(long)]
+    pub force: bool,
 }
 
 #[derive(Subcommand)]

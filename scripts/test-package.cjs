@@ -21,14 +21,20 @@ const packed = JSON.parse(npm(['pack', '--json', '--pack-destination', dist], {
   encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
 }).stdout)[0];
 const expected = ['LICENSE', 'README.md', 'bin/xbot-cli.cjs', 'native/win32-x64/xbot-cli.exe',
-  'package.json', 'scripts/preinstall.cjs', ...skillFiles(join(root, 'skills'), 'skills')].sort();
+  'package.json', 'scripts/preinstall.cjs'].sort();
 assert.deepEqual(packed.files.map(file => file.path).sort(), expected, 'Unexpected npm package content');
 const tarball = join(dist, packed.filename);
 const scratch = mkdtempSync(join(tmpdir(), 'xbot-cli package test '));
 const prefix = join(scratch, 'install prefix');
 const workdir = join(scratch, 'user workspace');
+const home = join(scratch, 'home');
+const cliEnv = {
+  ...process.env, USERPROFILE: home, HOME: home, XBOT_NO_UPDATE_NOTIFIER: '1',
+  XBOT_SHELL_CLI: join(scratch, 'missing-backend.exe'),
+};
 mkdirSync(workdir, { recursive: true });
 mkdirSync(prefix, { recursive: true });
+mkdirSync(home, { recursive: true });
 writeFileSync(join(prefix, 'xbot.cmd'), '@echo off\r\nrem legacy shim for @guanzhu.me/xbot-cli\r\n');
 
 try {
@@ -36,6 +42,7 @@ try {
   npm(['install', '--global', '--prefix', prefix, '--offline', '--no-audit', '--no-fund', tarball]);
   const packageRoot = join(prefix, 'node_modules', ...manifest.name.split('/'));
   const launcher = join(packageRoot, 'bin', 'xbot-cli.cjs');
+  assert.ok(!existsSync(join(packageRoot, 'skills')), 'npm must ship only the EXE copy of Skills');
   assert.ok(!existsSync(join(prefix, 'xbot.cmd')), '0.8.2 起不再创建 xbot shim');
   for (const command of ['xbot-cli']) {
     const shim = join(prefix, `${command}.cmd`);
@@ -45,7 +52,7 @@ try {
       return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
         `& '${shim.replaceAll("'", "''")}' ${quotedArgs}; exit $LASTEXITCODE`], {
         cwd: workdir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, XBOT_SHELL_CLI: join(scratch, 'missing-backend.exe') },
+        env: cliEnv,
       });
     }
     const version = invokeShim(['--version']);
@@ -102,7 +109,7 @@ try {
   function invoke(args, input) {
     const result = spawnSync(process.execPath, [launcher, ...args], {
       cwd: workdir, input, encoding: 'utf8', shell: false,
-      env: { ...process.env, USERPROFILE: join(scratch, 'home'), XBOT_SHELL_CLI: join(scratch, 'missing-backend.exe') },
+      env: cliEnv,
     });
     assert.ifError(result.error);
     return result;
@@ -157,67 +164,79 @@ try {
     assert.deepEqual(contract.effects, operation === 'list' ? ['read'] :
       ['modify_python_environment', 'write_app_dependencies']);
   }
-  const skill = invoke(['install', '--skills', '--json']);
-  assert.equal(skill.status, 0, skill.stderr);
-  const skillRoot = join(workdir, '.agents', 'skills', 'xbot-cli');
-  const sourceSkillRoot = join(root, 'skills', 'xbot-cli');
-  const expectedSkillFiles = skillFiles(sourceSkillRoot);
-  assert.deepEqual(skillFiles(skillRoot), expectedSkillFiles);
-  assert.deepEqual(JSON.parse(skill.stdout).data.files.map(path =>
-    relative(skillRoot, path).replaceAll('\\', '/')).sort(), expectedSkillFiles);
-  for (const file of expectedSkillFiles) {
-    assert.deepEqual(readFileSync(join(skillRoot, file)), readFileSync(join(sourceSkillRoot, file)),
-      `Installed Skill resource differs: ${file}`);
+  const names = ['xbot-cli', 'xbot-activity-dev', 'xbot-activity-fix'];
+  function skillsJson(...args) {
+    const result = invoke(['skills', ...args, '--json']);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout).data;
   }
-  const bundledSkills = JSON.parse(skill.stdout).data.skills;
-  assert.deepEqual(bundledSkills.map(skill => skill.name), ['xbot-cli', 'xbot-activity-dev', 'xbot-activity-fix']);
-  for (const bundled of bundledSkills) {
-    const installedRoot = join(workdir, '.agents', 'skills', bundled.name);
-    const sourceRoot = join(root, 'skills', bundled.name);
-    assert.equal(bundled.path, installedRoot);
-    const expected = skillFiles(sourceRoot);
-    assert.deepEqual(skillFiles(installedRoot), expected);
-    assert.deepEqual(bundled.files.map(file =>
-      relative(installedRoot, file).replaceAll('\\', '/')).sort(), expected);
-    for (const file of expected) {
-      assert.deepEqual(readFileSync(join(installedRoot, file)), readFileSync(join(sourceRoot, file)),
-        `Installed ${bundled.name} resource differs: ${file}`);
+  function statuses(...args) {
+    return Object.fromEntries(skillsJson('check', ...args).skills.map(skill => [skill.name, skill.status]));
+  }
+  function assertInstalled(base, data) {
+    assert.deepEqual(data.skills.map(skill => skill.name), names);
+    for (const bundled of data.skills) {
+      const installedRoot = join(base, '.agents', 'skills', bundled.name);
+      const sourceRoot = join(root, 'skills', bundled.name);
+      assert.equal(bundled.path, installedRoot);
+      const expected = skillFiles(sourceRoot);
+      assert.deepEqual(skillFiles(installedRoot), expected);
+      assert.deepEqual(bundled.files.map(file =>
+        relative(installedRoot, file).replaceAll('\\', '/')).sort(), expected);
+      for (const file of expected) {
+        assert.deepEqual(readFileSync(join(installedRoot, file)), readFileSync(join(sourceRoot, file)),
+          `Installed ${bundled.name} resource differs: ${file}`);
+      }
     }
   }
-  // Change only the isolated npm assets. Both destinations must pick them up.
-  const resources = join(packageRoot, 'skills', 'xbot-cli');
-  const prompt = readFileSync(join(resources, 'SKILL.md'), 'utf8') + '\n测试提示词\n';
-  const extra = 'references/new-guide.md';
-  writeFileSync(join(resources, 'SKILL.md'), prompt);
-  writeFileSync(join(resources, extra), '新增参考文档');
-  for (const global of [false, true]) {
-    const update = invoke(['install', '--skills', '--json', ...(global ? ['--global'] : [])]);
-    assert.equal(update.status, 0, update.stderr);
-    const target = global ? join(scratch, 'home', '.agents', 'skills', 'xbot-cli') : skillRoot;
-    assert.equal(readFileSync(join(target, 'SKILL.md'), 'utf8'), prompt);
-    assert.equal(readFileSync(join(target, extra), 'utf8'), '新增参考文档');
-    assert.deepEqual(JSON.parse(update.stdout).data.files.map(file =>
-      relative(target, file).replaceAll('\\', '/')).sort(), [...expectedSkillFiles, extra].sort());
-  }
 
-  // An incomplete package must not silently install stale embedded instructions.
-  writeFileSync(join(resources, 'SKILL.md'), 'must not be installed');
-  rmSync(join(packageRoot, 'skills', 'xbot-activity-fix', 'openai.yaml'));
-  const broken = invoke(['install', '--skills', '--json']);
-  assert.notEqual(broken.status, 0);
-  assert.equal(JSON.parse(broken.stderr).error.code, 'FILE_READ');
-  assert.equal(readFileSync(join(skillRoot, 'SKILL.md'), 'utf8'), prompt);
+  // Simulate files left in node_modules by an older install. The EXE is authoritative.
+  const stale = join(packageRoot, 'skills', 'xbot-cli');
+  mkdirSync(stale, { recursive: true });
+  writeFileSync(join(stale, 'SKILL.md'), 'stale copy');
+  assert.deepEqual(skillsJson('list').skills.map(skill => skill.name).sort(), [...names].sort());
+  const source = join(root, 'skills', 'xbot-cli');
+  assert.equal(skillsJson('read', 'xbot-cli').content, readFileSync(join(source, 'SKILL.md'), 'utf8'));
+  const reference = 'references/operations.md';
+  assert.equal(skillsJson('read', 'xbot-cli', reference).content, readFileSync(join(source, reference), 'utf8'));
+  assert.deepEqual(statuses(), Object.fromEntries(names.map(name => [name, 'missing'])));
+  assert.ok(!existsSync(join(workdir, '.agents')));
+  const legacy = invoke(['install', '--skills', '--json']);
+  assert.equal(legacy.status, 0, legacy.stderr);
+  const installed = JSON.parse(legacy.stdout).data;
+  assertInstalled(workdir, installed);
+  assert.deepEqual(installed.files, installed.skills[0].files);
+  assertInstalled(home, skillsJson('install', '--global'));
+
+  const local = join(workdir, '.agents', 'skills', 'xbot-cli');
+  const prompt = '自定义说明\n';
+  writeFileSync(join(local, 'SKILL.md'), prompt);
+  const current = Object.fromEntries(names.map(name => [name, 'current']));
+  assert.deepEqual(statuses(), { ...current, 'xbot-cli': 'modified' });
+  assert.deepEqual(statuses('--global'), current);
+  assert.equal(skillsJson('update', '--dry-run', '--force').dry_run, true);
+  for (const args of [['skills', 'update'], ['install', '--skills', '--yes']]) {
+    const blocked = invoke([...args, '--json']);
+    assert.notEqual(blocked.status, 0);
+    assert.equal(JSON.parse(blocked.stderr).error.code, 'SKILL_CONFLICT');
+    assert.equal(readFileSync(join(local, 'SKILL.md'), 'utf8'), prompt);
+  }
+  assert.ok(!existsSync(join(workdir, '.agents', 'skill-backups')));
+  const updated = skillsJson('update', '--force');
+  const backup = updated.backups.find(item => item.name === 'xbot-cli');
+  assert.ok(backup, 'forced Skill update must retain a backup');
+  assert.equal(readFileSync(join(backup.path, 'SKILL.md'), 'utf8'), prompt);
+  assertInstalled(workdir, updated);
+  assert.deepEqual(statuses(), current);
+  assertInstalled(home, skillsJson('update', '--global'));
 
   // An EXE copied out of the npm directory still works without Node or local assets.
   const standalone = join(scratch, 'xbot-cli.exe');
   copyFileSync(join(packageRoot, 'native', 'win32-x64', 'xbot-cli.exe'), standalone);
   const offline = run(standalone, ['install', '--skills', '--json'], {
-    cwd: scratch, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: scratch, env: cliEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   });
-  assert.deepEqual(JSON.parse(offline.stdout).data.skills.map(skill => skill.name), bundledSkills.map(skill => skill.name));
-  const offlineRoot = join(scratch, '.agents', 'skills', 'xbot-cli');
-  assert.ok(readFileSync(join(offlineRoot, 'SKILL.md'), 'utf8').includes('name: xbot-cli'));
-  assert.ok(!existsSync(join(offlineRoot, extra)));
+  assertInstalled(scratch, JSON.parse(offline.stdout).data);
   const nativeSchema = invoke(['schema', 'win32', 'snapshot']);
   assert.equal(nativeSchema.status, 0, nativeSchema.stderr);
   const nativeContract = JSON.parse(nativeSchema.stdout).data;

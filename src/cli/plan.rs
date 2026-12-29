@@ -75,6 +75,14 @@ impl PreparedCommand {
         let mut data = self.preview.clone().ok_or_else(|| {
             BackendError::new("BAD_ARGS", "此命令不产生可预览的操作，无需 --dry-run")
         })?;
+        // Execution inspects the destination itself. Only compute a separate plan for dry runs.
+        if let Operation::Command(
+            Group::Install { options, .. }
+            | Group::Skills(SkillsSub::Install(options) | SkillsSub::Update(options)),
+        ) = &self.operation
+        {
+            data["plan"] = crate::studio::guide::preview_skills(options.global, options.force)?;
+        }
         data["dry_run"] = json!(true);
         data["validation"] = json!({"input": "validated", "runtime": "not_checked"});
         data["confirmation_required"] = json!(self.confirmation_required);
@@ -691,14 +699,20 @@ fn describe(group: &Group) -> Res<Option<Value>> {
                 json!({"op": op, "block_ids": block_ids}),
             )
         }
-        Group::Install { skills, global } => {
-            if !skills {
-                return Err(BackendError::new("BAD_ARGS", "请显式指定 --skills"));
-            }
+        Group::Install { skills: false, .. } => {
+            return Err(BackendError::new("BAD_ARGS", "请显式指定 --skills"));
+        }
+        Group::Install { options, .. }
+        | Group::Skills(SkillsSub::Install(options) | SkillsSub::Update(options)) => {
+            let action = match group {
+                Group::Skills(SkillsSub::Install(_)) => "skills.install",
+                Group::Skills(SkillsSub::Update(_)) => "skills.update",
+                _ => "install.skills",
+            };
             (
-                "install.skills",
-                json!({"global": global}),
-                json!({"skills": skills}),
+                action,
+                json!({"global": options.global}),
+                json!({"skills": true, "force": options.force}),
             )
         }
         _ => return Ok(None),

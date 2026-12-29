@@ -403,8 +403,10 @@ execute_cell 需要客户端绑定的工作区/探索会话，列出不等于可
 | `python package list` | 读取当前工程可用包；共享 `--verbosity 1`（0–4）、`--timeout 390` |
 | `python package install <包>…` | 1–50 个包名或 NAME==VERSION；`--index-url <HTTP(S)索引>` 可选，共享 verbosity/timeout，自动更新工程依赖 |
 | `python package uninstall <包名>…` | 1–50 个包名，不传版本，共享 verbosity/timeout；回读确认依赖变化 |
-| `install --skills` | 从 npm 包的 `skills/` 目录或独立 EXE 的内置副本安装三份 Skill 到当前目录 `.agents/skills`。`--global` 改为用户目录，支持 `--dry-run` |
-| `update --check` / `update` | npm 启动器检查最新版本或升级；原生 exe 不支持自升级，升级后按需重新 install --skills |
+| `skills list` / `skills read <name> [relative-path]` | 列出或读取 EXE 内置的 Skill，默认读取 `SKILL.md`。JSON 正文在 `data.content` |
+| `skills check [--global]` | 比较安装目录与内置内容，读取 `data.skills[].status` |
+| `skills install` / `skills update` / `install --skills` | 三者均补齐缺失项、跳过相同内容并更新未改动的旧版。支持 `--global`、`--dry-run`、`--force` |
+| `update --check` / `update` | npm 启动器检查最新版本或升级 CLI。原生 EXE 不支持自升级 |
 
 应用依赖用 `python package list/install/uninstall`，用 expect-app 和实际应用引擎核对；仅用法或复杂载荷未知时查对应 schema，固定版本用 `NAME==VERSION`。包安装到应用环境，不用系统 pip 代替。安装/卸载超时先回读，不自动重试；源和约束按当前能力填写。
 
@@ -417,9 +419,11 @@ xbot-cli python package uninstall openpyxl --expect-app <app-id> --json
 
 `list` 表示包可用，不等于已声明为直接依赖；发行包名与 import 名可能不同。安装/卸载后回读应用依赖，安装源按当前 `--index-url` 契约填写。`--timeout` 只限制等待，不会停止客户端安装；View 模式拒绝修改，也不切换系统 pip 或另一协议重放。
 
-缺 CLI 且任务要求安装时，分发包为 `@guanzhu.me/xbot-cli`，面向 Windows x64、Node.js 22+；已有安装不无理由重装或改 PATH。`install --skills` 写入当前目录的 `.agents/skills/`，`install --skills --global` 写入 `~/.agents/skills/`。当前安装器内置 xbot-cli、xbot-activity-dev、xbot-activity-fix；重装覆盖这三个目录并清理其中旧版残留文件，定制内容先备份。实际安装清单以正在调用的可执行文件及 data.skills 为准，旧包可能仍使用 xbot-cli-doc。
+缺 CLI 且任务要求安装时，分发包为 `@guanzhu.me/xbot-cli`，面向 Windows x64、Node.js 22+。已有安装不无理由重装或改 PATH。npm 版和独立 EXE 都内置 xbot-cli、xbot-activity-dev、xbot-activity-fix。升级 CLI 后按需执行 `skills check`、`skills update --dry-run`、`skills update`。默认目标为当前目录的 `.agents/skills/`，用户级安装需每步加 `--global`，目标为 `~/.agents/skills/`。查看定制内容请直接读安装目录。
 
-当前安装器把旧版 xbot-app-dev、xbot-development-standards、xbot-cli-doc 整目录移到对应 `.agents/skill-backups/`，保留定制与附加文件；其他版本及其他发现目录的归档范围以对应帮助、预览和回执为准。`--dry-run` 不迁移或写入。通过 npm 启动器运行 `update --check` 仅检查更新，`update` 升级 CLI；直接运行原生 exe 不支持自升级。升级后按用户要求重新执行所需作用域的 install --skills，已安装 Skill 不实时跟随 GitHub。
+`missing` 补齐，`current` 跳过，`outdated` 更新。无安装记录时，整个目录的文件名和内容完全匹配 0.14.0 官方版也能正常迁移。既不匹配内置版本也不匹配该官方版的无记录目录为 `unmanaged`。若 `.agents/xbot-cli-skills.json` 损坏，安装器会报错并停写，提示用户检查并移开该文件后重新运行同一范围的 `skills check`。
+
+`modified`（相对安装记录增删或修改文件）和 `unmanaged` 都会阻止整批写入。`--yes` 不跳过冲突。仅在用户明确允许替换后加 `--force`，核对并报告冲突目录的备份位置。安装器还会将旧名称 xbot-app-dev、xbot-development-standards、xbot-cli-doc 整目录归档到对应 `.agents/skill-backups/` 下。`--dry-run` 不迁移或写入。
 
 安装/升级完成后用 Get-Command 和 version 核对实际执行文件，避免 PATH 仍指向旧版本；全局和工作区 Skill 分别同步，不能因 CLI 升级就假定所有安装副本更新。依赖安装器的超时与应用执行超时无关，不在安装尚未完成时发起另一次修改。
 

@@ -1,4 +1,4 @@
-//! Shared by the standalone build and the npm installer.
+//! Build-time resource loader for the embedded Skill catalog.
 use std::fs;
 use std::io;
 use std::path::Path;

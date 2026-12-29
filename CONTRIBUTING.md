@@ -24,11 +24,9 @@ Conventional Commits 用于评审和整理变更记录，不自动计算或发�
 
 ## 修改 Skill
 
-三份 Skill 的源文件都在 `skills/`，随同一个 npm 包分发。首次运行 `npm run build` 后，修改 `SKILL.md`、`openai.yaml` 或增删 `references/*.md`，即可在测试项目中调用当前分支的 `node <仓库路径>/bin/xbot-cli.cjs install --skills --json` 重新安装。该命令会覆盖测试项目中这三份 Skill 的现有内容。
+三份 Skill 的唯一源码位于 `skills/`。npm 版和独立 EXE 都使用构建时嵌入的内容。修改 `SKILL.md`、`openai.yaml` 或增删 `references/*.md` 后，运行 `npm run test:skill` 检查资源和链接，再运行 `npm run build` 刷新 EXE。
 
-运行 `npm run test:skill` 检查资源和链接，再运行 `npm run test:package` 打包并隔离验装。仅修改 Skill 时，`npm pack` 复用已校验的同版本 EXE。缺少构建记录、EXE 发生变化或 Rust 构建输入变化时，打包会自动构建。
-
-单独分发 EXE 前需运行 `npm run build` 刷新内置副本。正式发版仍按统一版本号构建并验证 npm 包和独立 EXE。
+在隔离测试项目中调用 `node <仓库路径>/bin/xbot-cli.cjs skills install --json`，再用 `skills check --json` 核对。安装器在发现本地冲突时默认停止整批写入。运行 `npm run test:package` 验证 npm 包和独立 EXE 的安装行为。
 
 完整的用户更新、贡献者修改、维护者发版与回退流程见 [Skills 更新流程](docs/skills-updating.md)。
 
