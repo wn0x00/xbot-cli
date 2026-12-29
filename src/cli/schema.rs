@@ -171,7 +171,7 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["tool", "browser", "call"] => (&["tool_defined"], "browser", true, "tool_defined"),
         ["tool", ..] => (&["read"], "service", false, "none"),
         ["install"] | ["skills", "install" | "update"] => (&["write_files"], "local", true, "none"),
-        ["skills", ..] => (&["read"], "local", false, "none"),
+        ["skills", "list" | "read" | "check"] => (&["read"], "local", false, "none"),
         ["update"] => (&["self_update"], "local", false, "none"),
         ["schema" | "help" | "version"] => (&["read"], "local", false, "none"),
         _ => (&["review_required"], "unknown", false, "review_required"),
@@ -883,7 +883,7 @@ mod tests {
             command_metadata(&["future", "write"]).confirmation,
             "review_required"
         );
-        assert_eq!(paths.len(), 176, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
+        assert_eq!(paths.len(), 181, "新增或删除叶子命令时，必须逐项复核 schema 的 effects/context/confirmation；当前路径: {paths:?}");
     }
 
     #[test]
