@@ -11,7 +11,7 @@
 
 ## 日常发版步骤
 
-仅修改 Skill 也按统一版本发布。正式发版必须完整构建以刷新独立 EXE 的内置副本，再验证 npm 包中的独立 Skill 文件；具体维护和用户更新步骤见 [Skills 更新流程](skills-updating.md)。
+仅修改 Skill 也按统一版本发布。构建时将仓库 `skills/` 嵌入 EXE，npm 包不另带 `skills/` 目录。验包时核对 npm 启动器和独立 EXE 安装出的三份 Skill 与仓库源码一致。具体维护和用户更新步骤见 [Skills 更新流程](skills-updating.md)。
 
 普通功能 PR 不改版本号；维护者决定发版时按以下步骤操作（以 `0.12.2` 为例）：
 

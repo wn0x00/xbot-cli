@@ -170,7 +170,8 @@ pub fn command_metadata(path: &[&str]) -> CommandMetadata {
         ["tool", "studio", "call"] => (&["tool_defined"], "studio", true, "tool_defined"),
         ["tool", "browser", "call"] => (&["tool_defined"], "browser", true, "tool_defined"),
         ["tool", ..] => (&["read"], "service", false, "none"),
-        ["install"] => (&["write_files"], "local", true, "none"),
+        ["install"] | ["skills", "install" | "update"] => (&["write_files"], "local", true, "none"),
+        ["skills", ..] => (&["read"], "local", false, "none"),
         ["update"] => (&["self_update"], "local", false, "none"),
         ["schema" | "help" | "version"] => (&["read"], "local", false, "none"),
         _ => (&["review_required"], "unknown", false, "review_required"),
@@ -221,6 +222,16 @@ pub fn cmd_schema(root: &Command, path: &[String]) -> Res<CmdOut> {
         "input_shapes": input_shapes(&actual),
         "dynamic_schema_hint": dynamic_schema_hint(&actual),
     });
+    if matches!(
+        actual.as_slice(),
+        ["install"] | ["skills", "install" | "update"]
+    ) {
+        data["result_notes"] = json!([
+            "installs missing skills and refreshes unmodified copies from the CLI bundle in .agents/skills or ~/.agents/skills with --global",
+            "local edits or unmanaged directories block the batch; --force backs up conflicts before replacement; --yes alone never overrides conflicts",
+            "--dry-run reports the local plan, including conflicts and blocked, without writing files"
+        ]);
+    }
     if matches!(actual.as_slice(), ["app" | "activity", "publish"]) {
         data["preconditions"] = json!([
             "hasStudioOpened=false",
@@ -627,6 +638,7 @@ fn examples(command: &Command, path: &[&str]) -> Vec<String> {
         return vec![help.to_string()];
     }
     let examples: &[&str] = match path {
+        ["skills", ..] | ["install"] => super::help::examples(path),
         ["selector", "create"] => &["xbot-cli selector create e15 --name 创建预约 --group 业务按钮 --browser edge"],
         ["selector", "update"] => &["xbot-cli selector update 创建预约 e15 --locator-mode xpath --browser edge", "xbot-cli selector update <元素ID> --name 新名称 --group 业务按钮"],
         ["selector", "delete"] => &["xbot-cli selector delete 测试元素 --group 测试分组"],

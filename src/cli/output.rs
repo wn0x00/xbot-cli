@@ -778,6 +778,8 @@ fn is_recovery_field(key: &str) -> bool {
             | "run_succeeded"
             | "user_paused"
             | "user_stopped"
+            | "pending_backups"
+            | "stage"
             | "path"
             | "risk"
             | "expected_kind"
@@ -831,6 +833,31 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn rollback_error_preserves_skill_recovery_paths_in_text() {
+        let error = json!({
+            "ok":false,
+            "error":{"code":"FILE_WRITE","message":"回滚未完成"},
+            "data":{
+                "stage":".agents/.xbot-stage-123",
+                "pending_backups":[{
+                    "original":".agents/skills/xbot-cli",
+                    "path":".agents/skill-backups/123/xbot-cli",
+                    "error":"directory in use"
+                }]
+            }
+        });
+        let text = render(&error, OutputMode::Text);
+        for expected in [
+            ".agents/.xbot-stage-123",
+            ".agents/skills/xbot-cli",
+            ".agents/skill-backups/123/xbot-cli",
+            "directory in use",
+        ] {
+            assert!(text.contains(expected), "{text}");
+        }
+    }
 
     #[test]
     fn info_displays_account_login_logout_and_read_failure() {

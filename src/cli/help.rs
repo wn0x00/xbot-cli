@@ -96,8 +96,28 @@ pub fn is_group(root: &Command, path: &[String]) -> bool {
     command.has_subcommands()
 }
 
-fn examples(path: &[&str]) -> &'static [&'static str] {
+pub(super) fn examples(path: &[&str]) -> &'static [&'static str] {
     match path {
+        ["skills"] => &[
+            "xbot-cli skills list",
+            "xbot-cli skills read xbot-cli",
+            "xbot-cli skills check --global",
+            "xbot-cli skills install --dry-run",
+            "xbot-cli skills update --global --dry-run",
+        ],
+        ["skills", "list"] => &["xbot-cli skills list --json"],
+        ["skills", "read"] => &[
+            "xbot-cli skills read xbot-cli --format text",
+            "xbot-cli skills read xbot-cli references/operations.md",
+        ],
+        ["skills", "check"] => &["xbot-cli skills check", "xbot-cli skills check --global --json"],
+        ["skills", "install"] => &["xbot-cli skills install --dry-run", "xbot-cli skills install"],
+        ["skills", "update"] => &[
+            "xbot-cli skills update --global --dry-run",
+            "xbot-cli skills update --global",
+            "xbot-cli skills update --global --force --dry-run",
+        ],
+        ["install"] => &["xbot-cli install --skills --dry-run", "xbot-cli skills install"],
         ["selector"] => &[
             "xbot-cli selector create e15 --name 创建预约 --group 业务按钮 --browser edge",
             "xbot-cli selector update 创建预约 e15 --locator-mode xpath --browser edge",
@@ -112,6 +132,7 @@ fn examples(path: &[&str]) -> &'static [&'static str] {
             "xbot-cli info",
             "xbot-cli app list",
             "xbot-cli app open <app-id>",
+            "xbot-cli skills list",
         ],
         ["app"] => &[
             "xbot-cli app list",

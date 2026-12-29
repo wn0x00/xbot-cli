@@ -26,9 +26,7 @@
   "files": [
     "bin/xbot-cli.cjs",
     "native/win32-x64/xbot-cli.exe",
-    "scripts/preinstall.cjs",
-    "skills/**/*.md",
-    "skills/**/*.yaml"
+    "scripts/preinstall.cjs"
   ],
   "os": [
     "win32"

@@ -114,6 +114,7 @@ fn bare_groups_print_bounded_text_help_even_when_piped() {
         (vec!["flow", "code"], "write"),
         (vec!["python"], "package"),
         (vec!["python", "package"], "install"),
+        (vec!["skills"], "update"),
         (vec!["tool", "studio"], "call"),
         (vec!["web"], "fill"),
         (vec!["browser"], "fill"),
@@ -128,6 +129,83 @@ fn bare_groups_print_bounded_text_help_even_when_piped() {
         assert!(serde_json::from_str::<Value>(&body).is_err());
         assert!(!body.contains("input_shapes"));
     }
+}
+
+#[test]
+fn skills_discovery_distinguishes_local_reads_from_file_writes() {
+    for (args, writes) in [
+        (vec!["schema", "skills", "list"], false),
+        (vec!["schema", "skills", "read"], false),
+        (vec!["schema", "skills", "check"], false),
+        (vec!["schema", "skills", "install"], true),
+        (vec!["schema", "skills", "update"], true),
+        (vec!["schema", "install"], true),
+    ] {
+        let result = json_success(&invoke(&args));
+        let data = &result["data"];
+        let effect = if writes { "write_files" } else { "read" };
+        assert_eq!(data["effects"], serde_json::json!([effect]), "{args:?}");
+        assert_eq!(data["context"], "local");
+        assert_eq!(data["requires_studio"], false);
+        assert_eq!(data["supports_dry_run"], writes);
+        assert_eq!(data["confirmation"], "none");
+        assert_eq!(
+            data["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a["name"] == "force"),
+            writes
+        );
+        assert!(!data["examples"].as_array().unwrap().is_empty());
+    }
+    let help = stdout(&invoke(&["skills", "update", "--help"]));
+    for flag in ["--global", "--force", "--dry-run"] {
+        assert!(help.contains(flag), "{help}");
+    }
+}
+
+#[test]
+fn skills_offline_reads_and_previews_keep_their_contracts() {
+    let list = json_success(&invoke(&["skills", "list"]));
+    assert!(list["data"].to_string().contains("xbot-cli"));
+    for path in ["SKILL.md", "references/operations.md"] {
+        let mut args = vec!["skills", "read", "xbot-cli"];
+        if path != "SKILL.md" {
+            args.push(path);
+        }
+        let read = json_success(&invoke(&args));
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("skills/xbot-cli")
+            .join(path);
+        assert_eq!(
+            read["data"]["content"],
+            std::fs::read_to_string(source).unwrap()
+        );
+    }
+    let check = json_success(&invoke(&["skills", "check"]));
+    for (mut args, action, force) in [
+        (vec!["skills", "install", "--yes"], "skills.install", false),
+        (vec!["skills", "update", "--force"], "skills.update", true),
+        (
+            vec!["install", "--skills", "--force"],
+            "install.skills",
+            true,
+        ),
+    ] {
+        args.push("--dry-run");
+        let result = json_success(&invoke(&args));
+        let data = &result["data"];
+        assert_eq!(data["action"], action);
+        assert_eq!(data["arguments"]["force"], force);
+        assert_eq!(data["confirmation_required"], false);
+        assert_eq!(data["plan"]["path"], check["data"]["path"]);
+        assert_eq!(data["plan"]["conflicts"], check["data"]["conflicts"]);
+        assert!(data["plan"]["skills"].is_array());
+        assert!(data["plan"]["blocked"].is_boolean());
+    }
+    json_error(&["skills", "check", "--dry-run", "--json"]);
+    json_error(&["install", "--force", "--dry-run", "--json"]);
 }
 
 #[test]
@@ -431,6 +509,7 @@ fn missing_leaf_arguments_retain_parameter_names_and_usage() {
         (vec!["--json", "app", "open"], "APP_ID"),
         (vec!["--json", "flow", "code", "write"], "--file"),
         (vec!["--json", "task", "run"], "APP_ID"),
+        (vec!["--json", "skills", "read"], "NAME"),
     ] {
         let value = json_error(&args);
         let evidence = value.to_string();

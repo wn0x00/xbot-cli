@@ -206,12 +206,16 @@ pub fn execute(group: Group) -> Res<CmdOut> {
                 .execute(),
         },
         Group::Schema { path } => schema::cmd_schema(&Cli::command(), &path),
-        Group::Install { skills, global } => {
-            if !skills {
-                Err(BackendError::new("BAD_ARGS", "请显式指定 --skills"))
-            } else {
-                guide::install_skills(global)
-            }
+        Group::Skills(SkillsSub::List) => guide::list_skills(),
+        Group::Skills(SkillsSub::Read { name, path }) => guide::read_skill(&name, path.as_deref()),
+        Group::Skills(SkillsSub::Check { global }) => guide::check_skills(global),
+        Group::Skills(SkillsSub::Install(options) | SkillsSub::Update(options))
+        | Group::Install {
+            skills: true,
+            options,
+        } => guide::install_skills(options.global, options.force),
+        Group::Install { skills: false, .. } => {
+            Err(BackendError::new("BAD_ARGS", "请显式指定 --skills"))
         }
         Group::Mcp {
             action,
