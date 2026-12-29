@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [0.14.1](https://github.com/wn0x00/xbot-cli/compare/v0.14.0...v0.14.1) (2026-12-29)
+
+- npm 启动器和独立 EXE 共用一份内嵌 Skill，npm 包移除重复的 `skills/` 目录。可用 `xbot-cli skills list` 查看清单，用 `xbot-cli skills read xbot-cli` 离线阅读内置说明。
+- 新增 `skills check`、`skills install` 和 `skills update`，保留 `install --skills`。默认操作当前项目的 `.agents/skills/`，加 `--global` 操作用户目录的 `~/.agents/skills/`。升级 CLI 不会自动改写这些文件。
+- **更新保护**。完整匹配 0.14.0 官方内容的旧目录可直接升级。检测到本地增删改或无法识别的同名目录时，整批停止，`--yes` 不会覆盖。明确加 `--force` 才会先将冲突目录备份到 `.agents/skill-backups/` 再替换，返回结果包含备份路径。
+- 用户级更新可先运行 `xbot-cli skills update --global --dry-run`，核对后再运行 `xbot-cli skills update --global`。项目级更新去掉 `--global`。详见 [Skills 更新流程](https://github.com/wn0x00/xbot-cli/blob/v0.14.1/docs/skills-updating.md)。
+
 ## [0.14.0](https://github.com/wn0x00/xbot-cli/compare/v0.13.2...v0.14.0) (2026-12-24)
 
 - 兼容旧版含非十六进制字母的应用/指令集 ID，在打开、发布及上下文核对等入口支持旧 ID；通过本机兼容组件完成旧客户端的打开与发布，其他严格 UUID 参数保持原有校验。感谢 @yougeqiu 的贡献（#76）。
